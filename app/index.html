@@ -4,12 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://sydex.ardentdev.shop wss://sydex.ardentdev.shop; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Sydex</title>
+  <script src="src/theme.js"></script>
   <link rel="stylesheet" href="src/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="src/vendor/socket.io.min.js"></script>
 </head>
 
 <body>
@@ -149,7 +151,7 @@
       <header class="main-header">
         <div class="board-title-wrapper">
           <div id="board-title-display" style="display: flex; align-items: center; gap: 10px;">
-            <h1 id="active-board-title">Select a Board</h1>
+            <h1 id="active-board-title" data-i18n="board.selectBoard">Select a Board</h1>
             <button id="edit-board-title-btn" class="icon-btn edit-btn tooltip-btn hidden" data-i18n-tooltip="tooltip.editName" data-tooltip="Edit Name">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -186,10 +188,7 @@
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
-              <input type="text" id="board-search-input" data-i18n-placeholder="search.placeholder" placeholder="Search tasks..."
-                style="background: rgba(255,255,255,0.05); border: 1px solid transparent; color: var(--text-main); padding: 6px 8px 6px 30px; border-radius: 6px; font-size: 13px; width: 140px; outline: none; transition: all 0.2s; font-family: inherit;"
-                onfocus="this.style.borderColor='var(--primary-color)'; this.style.background='rgba(255,255,255,0.1)'; this.style.width='200px';"
-                onblur="this.style.borderColor='transparent'; this.style.background='rgba(255,255,255,0.05)'; this.style.width='140px';">
+              <input type="text" id="board-search-input" data-i18n-placeholder="search.placeholder" placeholder="Search tasks...">
             </div>
             <button id="board-filter-btn" class="icon-btn tooltip-btn" data-tooltip="Filter Tasks" style="margin-left: 6px; color: var(--text-muted); width: 30px; height: 30px; border-radius: 6px; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -279,7 +278,7 @@
             <div id="bg-picker-popup" class="profile-popup hidden"
               style="top: calc(100% + 8px); bottom: auto; right: 0; width: 220px; padding: 12px; z-index: 101;">
               <h4
-                style="margin: 0 0 10px 0; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">
+                style="margin: 0 0 10px 0; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;" data-i18n="extras.boardBackground">
                 Board Background</h4>
               <div class="bg-picker" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;">
                 <!-- Top Row: Dark Themes -->
@@ -304,27 +303,27 @@
                     </div>
                   </div>
                 </button>
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Midnight Ocean"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Midnight Ocean" data-tone="dark"
                   data-bg="linear-gradient(135deg, #141E30 0%, #243B55 100%)"
                   style="background: linear-gradient(135deg, #141E30 0%, #243B55 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Deep Space"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Deep Space" data-tone="dark"
                   data-bg="linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%)"
                   style="background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Dark Elegance"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Dark Elegance" data-tone="dark"
                   data-bg="linear-gradient(135deg, #232526 0%, #414345 100%)"
                   style="background: linear-gradient(135deg, #232526 0%, #414345 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
 
                 <!-- Bottom Row: Light Themes -->
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Soft Peach"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Soft Peach" data-tone="light"
                   data-bg="linear-gradient(135deg, #FF9A9E 0%, #FECFEF 100%)"
                   style="background: linear-gradient(135deg, #FF9A9E 0%, #FECFEF 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Fresh Mint"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Fresh Mint" data-tone="light"
                   data-bg="linear-gradient(120deg, #84fab0 0%, #8fd3f4 100%)"
                   style="background: linear-gradient(120deg, #84fab0 0%, #8fd3f4 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Warm Dawn"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Warm Dawn" data-tone="light"
                   data-bg="linear-gradient(120deg, #f6d365 0%, #fda085 100%)"
                   style="background: linear-gradient(120deg, #f6d365 0%, #fda085 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
-                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Cloudy Sky"
+                <button class="bg-option tooltip-btn tooltip-top" data-tooltip="Cloudy Sky" data-tone="light"
                   data-bg="linear-gradient(to top, #accbee 0%, #e7f0fd 100%)"
                   style="background: linear-gradient(to top, #accbee 0%, #e7f0fd 100%); height: 32px; border-radius: 6px; cursor: pointer; border: none;"></button>
               </div>
@@ -336,22 +335,22 @@
       <div id="home-view" class="home-view">
         <div class="home-header">
           <h1 id="home-greeting-title" class="home-title">Welcome to Sydex</h1>
-          <p class="home-subtitle">Here is what's new in your workspace and the latest updates.</p>
+          <p class="home-subtitle" data-i18n="home.subtitle">Here is what's new in your workspace and the latest updates.</p>
         </div>
 
         <div class="news-section">
-          <h2 class="news-section-title">Latest Updates</h2>
+          <h2 class="news-section-title" data-i18n="home.latestUpdates">Latest Updates</h2>
           <div class="news-grid">
             <!-- News Item 1 -->
             <div class="news-card">
               <div class="news-image-wrapper">
                 <img src="src/assets/news/1.jpg" alt="News 1">
-                <span class="news-badge">Update</span>
+                <span class="news-badge" data-i18n="home.updateBadge">Update</span>
               </div>
               <div class="news-content">
-                <span class="news-date">May 6, 2026</span>
-                <h3 class="news-title">Sydex 2.0: The Next Generation of Workflow</h3>
-                <p class="news-desc">We're thrilled to announce the launch of our brand new Kanban board system.
+                <span class="news-date" data-i18n="home.news1.date">May 6, 2026</span>
+                <h3 class="news-title" data-i18n="home.news1.title">Sydex 2.0: The Next Generation of Workflow</h3>
+                <p class="news-desc" data-i18n="home.news1.desc">We're thrilled to announce the launch of our brand new Kanban board system.
                   Featuring a completely redesigned user interface, faster rendering times with GPU acceleration, and a
                   much cleaner overall aesthetic.</p>
 
@@ -362,14 +361,14 @@
             <div class="news-card">
               <div class="news-image-wrapper">
                 <img src="src/assets/news/2.jpg" alt="News 2">
-                <span class="news-badge new">New Feature</span>
+                <span class="news-badge new" data-i18n="home.newFeatureBadge">New Feature</span>
               </div>
               <div class="news-content">
-                <span class="news-date">April 28, 2026</span>
-                <h3 class="news-title">Introducing Cloud Synchronization</h3>
-                <p class="news-desc">Never lose your boards again. With our new seamless cloud syncing technology, all
-                  your categories and tasks are automatically securely backed up across all your devices in real-time
-                  with end to end encryption.
+                <span class="news-date" data-i18n="home.news2.date">April 28, 2026</span>
+                <h3 class="news-title" data-i18n="home.news2.title">Introducing Cloud Synchronization</h3>
+                <p class="news-desc" data-i18n="home.news2.desc">Never lose your boards again. With our new seamless cloud syncing technology, all
+                  your categories and tasks are automatically backed up and kept in sync across all your devices in real-time
+                  over an encrypted connection.
                 </p>
 
               </div>
@@ -390,32 +389,21 @@
           <!-- Account Security Section -->
           <div class="settings-section">
             <h3 class="settings-section-title" data-i18n="settings.accountSecurity">Account Security</h3>
-            <p class="settings-section-desc" data-i18n="settings.accountSecurityDesc">Update your password to keep your account secure.</p>
+            <p id="settings-reset-status" class="settings-section-desc" role="status"></p>
 
-            <div class="settings-form">
+            <button id="settings-reset-send" class="secondary-btn reset-action-btn"></button>
+
+            <div id="settings-reset-confirm" class="settings-form hidden">
               <div class="input-group">
-                <input type="password" id="settings-current-password" class="auth-input floating-input" placeholder=" ">
-                <label class="floating-label" data-i18n="settings.currentPassword">Current Password</label>
-                <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility">
-                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path
-                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24">
-                    </path>
-                    <line x1="1" y1="1" x2="23" y2="23"></line>
-                  </svg>
-                </button>
+                <input type="text" id="settings-reset-code" class="auth-input floating-input reset-code-input" placeholder=" "
+                  autocomplete="one-time-code" spellcheck="false">
+                <label class="floating-label" for="settings-reset-code" data-i18n="reset.code">Code from the email</label>
               </div>
 
               <div class="input-group">
                 <input type="password" id="settings-new-password" class="auth-input floating-input" placeholder=" ">
                 <label class="floating-label" data-i18n="settings.newPassword">New Password</label>
-                <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility">
+                <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility" data-i18n-title="tooltip.togglePassword">
                   <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -429,12 +417,12 @@
                     <line x1="1" y1="1" x2="23" y2="23"></line>
                   </svg>
                 </button>
-                <span id="settings-password-error" class="live-error-msg hidden">Min 8 chars, 1 uppercase, 1 lowercase,
+                <span id="settings-password-error" class="live-error-msg hidden" data-i18n="settings.passwordError">Min 8 chars, 1 uppercase, 1 lowercase,
                   1 special char.</span>
               </div>
 
-              <button id="btn-change-password" class="secondary-btn"
-                style="width: 100%; margin-top: 15px; border-radius: 8px;" data-i18n="settings.updatePassword">Update Password</button>
+              <button id="btn-change-password" class="secondary-btn reset-action-btn"></button>
+              <button id="settings-reset-resend" type="button" class="text-btn"></button>
             </div>
           </div>
 
@@ -450,16 +438,16 @@
               </div>
               <div class="custom-dropdown" id="theme-dropdown">
                 <div class="dropdown-selected" id="theme-selected">
-                  <span>Dark Mode</span>
+                  <span data-i18n="settings.theme.dark">Dark Mode</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </div>
                 <div class="dropdown-options" id="theme-options">
-                  <div class="dropdown-option" data-value="system">System Default</div>
-                  <div class="dropdown-option active" data-value="dark">Dark Mode</div>
-                  <div class="dropdown-option" data-value="light">Light Mode</div>
+                  <div class="dropdown-option" data-value="system" data-i18n="settings.theme.system">System Default</div>
+                  <div class="dropdown-option active" data-value="dark" data-i18n="settings.theme.dark">Dark Mode</div>
+                  <div class="dropdown-option" data-value="light" data-i18n="settings.theme.light">Light Mode</div>
                 </div>
               </div>
             </div>
@@ -519,8 +507,8 @@
                   </svg>
                 </div>
                 <div class="dropdown-options" id="startup-options">
-                  <div class="dropdown-option active" data-value="home">Home</div>
-                  <div class="dropdown-option" data-value="last">Last Location</div>
+                  <div class="dropdown-option active" data-value="home" data-i18n="settings.location.home">Home</div>
+                  <div class="dropdown-option" data-value="last" data-i18n="settings.location.last">Last Location</div>
                 </div>
               </div>
             </div>
@@ -547,8 +535,8 @@
 
             <div class="settings-item">
               <div class="settings-item-info">
-                <span class="settings-item-title">Commercial Emails</span>
-                <span class="settings-item-desc">Receive product updates, tips, and promotional offers via email.</span>
+                <span class="settings-item-title" data-i18n="settings.commercialEmails">Commercial Emails</span>
+                <span class="settings-item-desc" data-i18n="settings.commercialEmailsDesc">Receive product updates, tips, and promotional offers via email.</span>
               </div>
               <label class="settings-toggle">
                 <input type="checkbox" id="settings-perm-emails">
@@ -558,8 +546,8 @@
 
             <div class="settings-item">
               <div class="settings-item-info">
-                <span class="settings-item-title">Anonymous Telemetry</span>
-                <span class="settings-item-desc">Help us improve by sharing anonymous usage data.</span>
+                <span class="settings-item-title" data-i18n="settings.anonymousTelemetry">Anonymous Telemetry</span>
+                <span class="settings-item-desc" data-i18n="settings.anonymousTelemetryDesc">Help us improve by sharing anonymous usage data.</span>
               </div>
               <label class="settings-toggle">
                 <input type="checkbox" id="settings-perm-telemetry">
@@ -580,8 +568,8 @@
       <h3 id="modal-title">Title</h3>
       <input type="text" id="modal-input" placeholder="Enter name..." autocomplete="off">
       <div class="modal-actions">
-        <button id="modal-cancel-btn" class="secondary-btn">Cancel</button>
-        <button id="modal-save-btn" class="primary-btn">Save</button>
+        <button id="modal-cancel-btn" class="secondary-btn" data-i18n="modal.cancel">Cancel</button>
+        <button id="modal-save-btn" class="primary-btn" data-i18n="modal.save">Save</button>
       </div>
     </div>
   </div>
@@ -604,7 +592,7 @@
   <div id="about-overlay" class="modal-overlay hidden">
     <div class="modal"
       style="max-width: 320px; padding: 25px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 15px; position: relative;">
-      <button class="icon-btn tooltip-btn" id="about-close-btn" data-tooltip="Close"
+      <button class="icon-btn tooltip-btn" id="about-close-btn" data-i18n-tooltip="modal.close" data-tooltip="Close"
         style="position: absolute; top: 15px; right: 15px;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -612,7 +600,7 @@
         </svg>
       </button>
       <div
-        style="width: 72px; height: 72px; background: #16161e; border-radius: 16px; border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 2px 10px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.6); margin-top: 5px; position: relative;">
+        style="--primary-color: #ffffff; width: 72px; height: 72px; background: #16161e; border-radius: 16px; border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 2px 10px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.6); margin-top: 5px; position: relative;">
         <!-- Glowing aura behind the icon -->
         <div
           style="position: absolute; width: 40px; height: 40px; background: var(--primary-color); filter: blur(15px); opacity: 0.35; border-radius: 50%;">
@@ -642,13 +630,32 @@
           ...</span>
       </div>
       <p id="about-app-desc" style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin: 0;"></p>
+      <div class="about-links">
+        <button type="button" class="text-btn" data-legal="terms" data-i18n="legal.terms.title">Terms of Service</button>
+        <button type="button" class="text-btn" data-legal="privacy" data-i18n="legal.privacy.title">Privacy Policy</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="legal-overlay" class="modal-overlay hidden">
+    <div class="modal legal-modal" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+      <div class="modal-header">
+        <h3 id="legal-title" class="modal-title"></h3>
+        <button id="legal-close-btn" type="button" class="icon-btn" title="Close" data-i18n-title="modal.close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div id="legal-body" class="legal-body" tabindex="0"></div>
     </div>
   </div>
 
   <div id="invite-overlay" class="modal-overlay hidden">
     <div class="modal">
       <div class="modal-header">
-        <h3 class="modal-title">Invite Collaborator</h3>
+        <h3 class="modal-title" data-i18n="invite.title">Invite Collaborator</h3>
         <button id="invite-close-btn" class="icon-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -656,19 +663,19 @@
           </svg></button>
       </div>
       <div class="modal-body" style="text-align: center; padding: 10px 0 20px 0;">
-        <p style="color: var(--text-muted); margin-bottom: 5px; font-size: 13px;">This code gives edit access for your
+        <p style="color: var(--text-muted); margin-bottom: 5px; font-size: 13px;" data-i18n="invite.desc">This code gives edit access for your
           team members.</p>
-        <p style="color: var(--warning-color); margin-bottom: 20px; font-size: 12px; font-weight: 600;">Expires in:
+        <p style="color: var(--warning-color); margin-bottom: 20px; font-size: 12px; font-weight: 600;"><span data-i18n="invite.expiresIn">Expires in:</span>
           <span id="invite-timer">--:--</span>
         </p>
         <div
-          style="display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.05); padding: 10px 15px; border-radius: 8px; border: 1px dashed var(--border-color); margin-bottom: 20px;">
+          style="display: flex; align-items: center; justify-content: space-between; background: rgba(var(--overlay-rgb), 0.05); padding: 10px 15px; border-radius: 8px; border: 1px dashed var(--border-color); margin-bottom: 20px;">
           <div style="flex: 1;"></div>
           <div id="invite-code-display"
             style="font-size: 32px; font-weight: 800; letter-spacing: 4px; color: var(--primary-color); user-select: all; text-align: center;">
             ------</div>
           <div style="flex: 1; display: flex; justify-content: flex-end;">
-            <button id="invite-copy-btn" class="icon-btn tooltip-btn" data-tooltip="Copy Code"
+            <button id="invite-copy-btn" class="icon-btn tooltip-btn" data-tooltip="Copy Code" data-i18n-tooltip="invite.copy"
               style="color: var(--text-muted); padding: 8px;">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -685,7 +692,7 @@
             <polyline points="1 20 1 14 7 14"></polyline>
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
           </svg>
-          Generate New Code
+          <span data-i18n="invite.newCode">Generate New Code</span>
         </button>
       </div>
     </div>
@@ -695,7 +702,7 @@
   <div id="collab-overlay" class="modal-overlay hidden">
     <div class="modal" style="max-width: 380px;">
       <div class="modal-header">
-        <h3 class="modal-title">Manage Collaborators</h3>
+        <h3 class="modal-title" data-i18n="tooltip.manageCollaborators">Manage Collaborators</h3>
         <button id="collab-close-btn" class="icon-btn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -704,7 +711,7 @@
         </button>
       </div>
       <div class="modal-body" style="padding: 10px 0 15px 0;">
-        <p style="color: var(--text-muted); margin-bottom: 12px; font-size: 12px;">People with edit access to this
+        <p style="color: var(--text-muted); margin-bottom: 12px; font-size: 12px;" data-i18n="collab.desc">People with edit access to this
           board.</p>
         <div id="collab-list"
           style="display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; overflow-x: hidden;">
@@ -712,14 +719,14 @@
         </div>
         <!-- Banned Users Section (shown dynamically) -->
         <div id="banned-section" class="hidden" style="margin-top: 16px;">
-          <div style="height: 1px; background: rgba(255,255,255,0.06); margin-bottom: 12px;"></div>
+          <div style="height: 1px; background: rgba(var(--overlay-rgb), 0.06); margin-bottom: 12px;"></div>
           <p
             style="color: var(--text-muted); margin-bottom: 10px; font-size: 12px; display: flex; align-items: center; gap: 6px;">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"></circle>
               <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
             </svg>
-            Banned Users
+            <span data-i18n="extras.bannedUsers">Banned Users</span>
           </p>
           <div id="banned-list"
             style="display: flex; flex-direction: column; gap: 8px; max-height: 150px; overflow-y: auto; overflow-x: hidden;">
@@ -734,7 +741,7 @@
   <div id="crop-overlay" class="modal-overlay hidden">
     <div class="modal" style="width: 350px;">
       <div class="modal-header">
-        <h3 class="modal-title">Crop Profile Picture</h3>
+        <h3 class="modal-title" data-i18n="crop.title">Crop Profile Picture</h3>
         <button id="crop-close-btn" class="icon-btn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -762,8 +769,8 @@
           </svg>
         </div>
         <div style="display: flex; gap: 10px; margin-top: 20px;">
-          <button id="crop-cancel-btn" class="secondary-btn" style="flex: 1;">Cancel</button>
-          <button id="crop-save-btn" class="primary-btn" style="flex: 1;">Save</button>
+          <button id="crop-cancel-btn" class="secondary-btn" style="flex: 1;" data-i18n="modal.cancel">Cancel</button>
+          <button id="crop-save-btn" class="primary-btn" style="flex: 1;" data-i18n="modal.save">Save</button>
         </div>
       </div>
     </div>
@@ -844,14 +851,14 @@
       <div class="auth-form-wrapper">
         <div class="auth-tabs-container">
           <div class="auth-tabs-slider" id="auth-tabs-slider"></div>
-          <button id="tab-login" class="auth-tab active">Log In</button>
+          <button id="tab-login" class="auth-tab active" data-i18n="auth.loginTab">Log In</button>
           <button id="tab-register" class="auth-tab" data-i18n="auth.createAccount">Sign Up</button>
         </div>
 
         <div class="auth-forms-slider">
           <div id="form-login" class="auth-form">
-            <h2 class="auth-title">Welcome Back</h2>
-            <p class="auth-subtitle">Enter your credentials to access your boards.</p>
+            <h2 class="auth-title" data-i18n="auth.loginTitle">Welcome Back</h2>
+            <p class="auth-subtitle" data-i18n="auth.loginSubtitle">Enter your credentials to access your boards.</p>
 
             <div class="input-group">
               <input type="email" id="login-email" class="auth-input floating-input" placeholder=" " autocomplete="off">
@@ -861,7 +868,7 @@
             <div class="input-group">
               <input type="password" id="login-password" class="auth-input floating-input" placeholder=" ">
               <label class="floating-label" data-i18n="auth.password">Password</label>
-              <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility">
+              <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility" data-i18n-title="tooltip.togglePassword">
                 <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -875,33 +882,85 @@
                   <line x1="1" y1="1" x2="23" y2="23"></line>
                 </svg>
               </button>
+            </div>
+
+            <div class="auth-link-row auth-link-row-end">
+              <button id="btn-forgot-password" type="button" class="text-btn" data-i18n="reset.forgot">Forgot password?</button>
             </div>
 
             <button id="btn-login" class="auth-btn premium-btn" data-i18n="auth.signIn">Sign In</button>
           </div>
 
+          <div id="form-reset" class="auth-form auth-hidden">
+            <h2 class="auth-title" data-i18n="reset.title">Reset password</h2>
+            <p id="auth-reset-status" class="auth-subtitle" role="status"></p>
+
+            <div id="auth-reset-request">
+              <div class="input-group">
+                <input type="email" id="reset-email" class="auth-input floating-input" placeholder=" " autocomplete="off">
+                <label class="floating-label" for="reset-email" data-i18n="auth.email">Email Address</label>
+              </div>
+              <button id="auth-reset-send" class="auth-btn premium-btn"></button>
+            </div>
+
+            <div id="auth-reset-confirm" class="hidden">
+              <div class="input-group">
+                <input type="text" id="reset-code" class="auth-input floating-input reset-code-input" placeholder=" "
+                  autocomplete="one-time-code" spellcheck="false">
+                <label class="floating-label" for="reset-code" data-i18n="reset.code">Code from the email</label>
+              </div>
+
+              <div class="input-group">
+                <input type="password" id="reset-password" class="auth-input floating-input" placeholder=" ">
+                <label class="floating-label" for="reset-password" data-i18n="settings.newPassword">New Password</label>
+                <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility" data-i18n-title="tooltip.togglePassword">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24">
+                    </path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+                <span id="reset-password-error" class="live-error-msg hidden" data-i18n="settings.passwordError">Min 8 chars, 1 uppercase, 1 lowercase, 1 special char.</span>
+              </div>
+
+              <button id="auth-reset-submit" class="auth-btn premium-btn"></button>
+            </div>
+
+            <div class="auth-link-row">
+              <button id="btn-back-to-login" type="button" class="text-btn" data-i18n="reset.back">Back to sign in</button>
+              <button id="auth-reset-resend" type="button" class="text-btn"></button>
+            </div>
+          </div>
+
           <div id="form-register" class="auth-form auth-hidden">
-            <h2 class="auth-title">Create Account</h2>
-            <p class="auth-subtitle">Join us and revolutionize your workflow.</p>
+            <h2 class="auth-title" data-i18n="auth.registerTitle">Create Account</h2>
+            <p class="auth-subtitle" data-i18n="auth.registerSubtitle">Join us and revolutionize your workflow.</p>
 
             <div class="input-group">
               <input type="text" id="register-username" class="auth-input floating-input" placeholder=" "
                 autocomplete="off">
               <label class="floating-label" data-i18n="auth.username">Username</label>
-              <span id="username-live-error" class="live-error-msg hidden">Min 8 chars, letters and numbers only.</span>
+              <span id="username-live-error" class="live-error-msg hidden" data-i18n="auth.usernameRule">Min 8 chars, letters and numbers only.</span>
             </div>
 
             <div class="input-group">
               <input type="email" id="register-email" class="auth-input floating-input" placeholder=" "
                 autocomplete="off">
-              <label class="floating-label">Email Address</label>
-              <span id="email-live-error" class="live-error-msg hidden">Please enter a valid email address.</span>
+              <label class="floating-label" data-i18n="auth.email">Email Address</label>
+              <span id="email-live-error" class="live-error-msg hidden" data-i18n="reset.error.invalid_email">Please enter a valid email address.</span>
             </div>
 
             <div class="input-group">
               <input type="password" id="register-password" class="auth-input floating-input" placeholder=" ">
-              <label class="floating-label">Password</label>
-              <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility">
+              <label class="floating-label" data-i18n="auth.password">Password</label>
+              <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility" data-i18n-title="tooltip.togglePassword">
                 <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -915,11 +974,11 @@
                   <line x1="1" y1="1" x2="23" y2="23"></line>
                 </svg>
               </button>
-              <span id="password-live-error" class="live-error-msg hidden">Min 8 chars, 1 uppercase, 1 lowercase, 1
+              <span id="password-live-error" class="live-error-msg hidden" data-i18n="settings.passwordError">Min 8 chars, 1 uppercase, 1 lowercase, 1
                 special char.</span>
             </div>
 
-            <button id="btn-register" class="auth-btn premium-btn">Sign Up</button>
+            <button id="btn-register" class="auth-btn premium-btn" data-i18n="auth.createAccount">Sign Up</button>
           </div>
         </div>
       </div>
@@ -979,8 +1038,8 @@
               d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
             </path>
           </svg>
-          <h2>Set Up Your Workspace</h2>
-          <p>Choose a theme to get started. You can always change this later in Settings.</p>
+          <h2 data-i18n="setup.themeTitle">Set Up Your Workspace</h2>
+          <p data-i18n="setup.themeDesc">Choose a theme to get started. You can always change this later in Settings.</p>
         </div>
 
         <div class="setup-themes">
@@ -995,7 +1054,7 @@
                 </div>
               </div>
             </div>
-            <span class="setup-theme-label">Dark Mode</span>
+            <span class="setup-theme-label" data-i18n="settings.theme.dark">Dark Mode</span>
             <div class="setup-theme-check">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                 <polyline points="20 6 9 17 4 12"></polyline>
@@ -1014,7 +1073,7 @@
                 </div>
               </div>
             </div>
-            <span class="setup-theme-label">Light Mode</span>
+            <span class="setup-theme-label" data-i18n="settings.theme.light">Light Mode</span>
             <div class="setup-theme-check">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                 <polyline points="20 6 9 17 4 12"></polyline>
@@ -1033,7 +1092,7 @@
                 </div>
               </div>
             </div>
-            <span class="setup-theme-label">System Default</span>
+            <span class="setup-theme-label" data-i18n="settings.theme.system">System Default</span>
             <div class="setup-theme-check">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                 <polyline points="20 6 9 17 4 12"></polyline>
@@ -1042,7 +1101,7 @@
           </div>
         </div>
 
-        <button id="setup-next-btn" class="auth-btn premium-btn" style="max-width: 320px; margin: 0 auto;">Next</button>
+        <button id="setup-next-btn" class="auth-btn premium-btn" style="max-width: 320px; margin: 0 auto;" data-i18n="setup.nextBtn">Next</button>
       </div>
 
       <!-- Step 3: Permissions -->
@@ -1066,7 +1125,7 @@
             </div>
             <div class="setup-permission-text">
               <span class="setup-permission-title" data-i18n="settings.commercialEmails">Commercial Emails</span>
-              <span class="setup-permission-desc">Receive product updates, tips, and promotional offers via
+              <span class="setup-permission-desc" data-i18n="settings.commercialEmailsDesc">Receive product updates, tips, and promotional offers via
                 email.</span>
             </div>
           </label>
@@ -1080,7 +1139,7 @@
             </div>
             <div class="setup-permission-text">
               <span class="setup-permission-title" data-i18n="settings.anonymousTelemetry">Anonymous Telemetry</span>
-              <span class="setup-permission-desc">Help us improve by sharing anonymous usage data. No personal
+              <span class="setup-permission-desc" data-i18n="settings.anonymousTelemetryDesc">Help us improve by sharing anonymous usage data. No personal
                 information is collected.</span>
             </div>
           </label>
@@ -1095,8 +1154,8 @@
             <div class="setup-permission-text">
               <span class="setup-permission-title"><span data-i18n="setup.perm.tos">Terms of Service</span> <span
                   style="color: var(--danger-color);">*</span></span>
-              <span class="setup-permission-desc">I agree to the <a href="#"
-                  style="color: var(--primary-color); text-decoration: underline;">Terms of Service</a> and <a href="#"
+              <span class="setup-permission-desc" data-i18n="setup.perm.tosDesc">I agree to the <a href="#" data-legal="terms"
+                  style="color: var(--primary-color); text-decoration: underline;">Terms of Service</a> and <a href="#" data-legal="privacy"
                   style="color: var(--primary-color); text-decoration: underline;">Privacy Policy</a>.</span>
             </div>
           </label>
@@ -1106,7 +1165,7 @@
           <button id="setup-back-btn" class="setup-back-btn" data-i18n="setup.backBtn">Back</button>
           <button id="setup-continue-btn" class="auth-btn premium-btn" style="flex: 1;" disabled data-i18n="setup.getStarted">Get Started</button>
         </div>
-        <p id="setup-tos-warning" class="setup-tos-warning hidden">You must accept the Terms of Service to continue.</p>
+        <p id="setup-tos-warning" class="setup-tos-warning hidden" data-i18n="setup.tosWarning">You must accept the Terms of Service to continue.</p>
       </div>
 
     </div>

@@ -56,6 +56,99 @@ let activeBoardCollaborators = [];
 let currentPriorityFilter = 'all';
 let currentAssigneeFilter = 'all';
 
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function escape_html(value) {
+  return String(value).replace(/[&<>"']/g, character => HTML_ENTITIES[character]);
+}
+
+function get_error_text(err, fallback_key) {
+  const message = (err && err.message) || '';
+  const translation_key = `serverError.${/^server error/i.test(message) ? 'Server error' : message}`;
+  const translated = window.i18n.t(translation_key, { minutes: err && err.retry_minutes });
+  if (translated !== translation_key) return translated;
+  return message || window.i18n.t(fallback_key);
+}
+
+function set_page_title(translation_key) {
+  activeBoardTitle.dataset.i18n = translation_key;
+  activeBoardTitle.textContent = window.i18n.t(translation_key);
+}
+
+function set_dropdown_label(label, option) {
+  label.textContent = option.textContent;
+  label.dataset.i18n = option.dataset.i18n;
+}
+
+function get_background_tone(background) {
+  const option = [...document.querySelectorAll('.bg-option')].find(bg_option => bg_option.dataset.bg === background);
+  return (option && option.dataset.tone) || '';
+}
+
+function is_user_editing() {
+  const editor_selector = [
+    '.inline-new-task',
+    '.inline-new-column',
+    '.inline-join-board',
+    '.inline-new-board',
+    '.inline-new-folder',
+    '.inline-rename-input',
+    '.task-card.editing',
+    '.dragging'
+  ].join(', ');
+  return document.querySelector(editor_selector) !== null || !boardTitleEdit.classList.contains('hidden');
+}
+
+function capture_board_view() {
+  return {
+    query: boardSearchInput.value,
+    priority_filter: currentPriorityFilter,
+    assignee_filter: currentAssigneeFilter,
+    is_filter_open: !document.getElementById('board-filter-popup').classList.contains('hidden'),
+    scroll_left: boardView.scrollLeft,
+    scroll_top: boardView.scrollTop
+  };
+}
+
+function restore_board_view(view) {
+  boardSearchInput.value = view.query;
+  currentPriorityFilter = view.priority_filter;
+  currentAssigneeFilter = view.assignee_filter;
+  renderSearchFilters();
+  document.getElementById('board-filter-popup').classList.toggle('hidden', !view.is_filter_open);
+  applyBoardSearchAndFilter();
+  boardView.scrollLeft = view.scroll_left;
+  boardView.scrollTop = view.scroll_top;
+}
+
+function render_synced_view() {
+  window._pendingSync = false;
+  renderBoards();
+  if (!settingsView.classList.contains('hidden')) return;
+  const was_stats_open = statsOpen;
+  const view = capture_board_view();
+  renderActiveBoard();
+  if (!store.getActiveBoard()) return;
+  if (was_stats_open) {
+    statsBtn.onclick();
+  } else {
+    restore_board_view(view);
+  }
+}
+
+function flush_pending_sync() {
+  if (window._pendingSync && !is_user_editing()) render_synced_view();
+}
+
+document.addEventListener('dragend', (e) => {
+  const is_cancelled_task_drag = e.target.classList?.contains('task-card') && e.dataTransfer.dropEffect === 'none';
+  if (is_cancelled_task_drag) {
+    render_synced_view();
+  } else {
+    flush_pending_sync();
+  }
+});
+
 function updateSidebarProfile() {
   const sidebarUsername = document.getElementById('sidebar-username');
   const sidebarAvatar = document.getElementById('sidebar-avatar');
@@ -104,7 +197,7 @@ function createSearchFilterDropdown(options, defaultValue, onChange) {
 
   const selectedDiv = document.createElement('div');
   selectedDiv.className = 'dropdown-selected';
-  selectedDiv.style.cssText = 'padding: 6px 10px; border-radius: 6px; font-size: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--text-main); height: 30px; display: flex; align-items: center; justify-content: space-between;';
+  selectedDiv.style.cssText = 'padding: 6px 10px; border-radius: 6px; font-size: 12px; background: rgba(var(--overlay-rgb), 0.05); border: 1px solid rgba(var(--overlay-rgb), 0.1); color: var(--text-main); height: 30px; display: flex; align-items: center; justify-content: space-between;';
 
   const selectedSpan = document.createElement('span');
   selectedSpan.style.cssText = 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px;';
@@ -261,8 +354,8 @@ function renderSearchFilters() {
   if (filterBtn) {
     const isActive = (currentPriorityFilter !== 'all') || (currentAssigneeFilter !== 'all');
     filterBtn.style.color = isActive ? 'var(--primary-color)' : 'var(--text-muted)';
-    filterBtn.style.background = isActive ? 'rgba(255, 255, 255, 0.1)' : '';
-    filterBtn.style.borderColor = isActive ? 'rgba(255, 255, 255, 0.2)' : 'transparent';
+    filterBtn.style.background = isActive ? 'rgba(var(--overlay-rgb), 0.1)' : '';
+    filterBtn.style.borderColor = isActive ? 'rgba(var(--overlay-rgb), 0.2)' : 'transparent';
   }
 }
 
@@ -473,17 +566,17 @@ if (avatarWrapper && avatarInput && cropOverlay) {
 
     try {
       cropSaveBtn.disabled = true;
-      cropSaveBtn.textContent = 'Saving...';
+      cropSaveBtn.textContent = window.i18n.t('crop.saving');
       await window.api.updateAvatar(dataUrl);
       updateSidebarProfile();
       updateHomeGreeting();
       closeCrop();
     } catch (err) {
       console.error(err);
-      alert('Failed to save profile picture: ' + err.message);
+      notify(get_error_text(err, 'crop.failed'), 'error');
     } finally {
       cropSaveBtn.disabled = false;
-      cropSaveBtn.textContent = 'Save';
+      cropSaveBtn.textContent = window.i18n.t('modal.save');
     }
   });
 }
@@ -521,40 +614,29 @@ async function init() {
   });
 
   // Real-time WebSocket sync for collaboration
-  if (window.api && window.api.token) {
+  if (window.api) {
     window.api.connectSocket();
 
     // Track if a deferred sync is pending
     window._pendingSync = false;
 
-    window.api.onBoardUpdated((data) => {
-      const currentActiveId = store.data.activeBoardId;
-
+    window.api.onBoardUpdated(async (data) => {
       // Use the board data pushed directly from the server (no re-fetch needed)
-      if (data.boardData) {
-        const newData = data.boardData;
-        if (!newData.folders) newData.folders = [];
+      const pushed_data = data.boardData;
 
+      if (window.api.token) {
         // Check if user is actively editing something
-        const isEditing = document.querySelector('.inline-new-task') ||
-                          document.querySelector('.inline-new-column') ||
-                          document.querySelector('.inline-join-board') ||
-                          document.querySelector('.inline-new-board') ||
-                          document.querySelector('.inline-new-folder') ||
-                          document.querySelector('.task-card.editing') ||
-                          (boardTitleEdit && !boardTitleEdit.classList.contains('hidden'));
+        const is_editing = is_user_editing;
 
         // Always update the store data silently
-        store.data = newData;
-        store.data.activeBoardId = currentActiveId;
+        const is_synced = await store.sync_remote(pushed_data);
+        if (!is_synced) return;
 
-        if (isEditing) {
+        if (is_editing()) {
           // Defer re-render until editing is done
           window._pendingSync = true;
         } else {
-          window._pendingSync = false;
-          renderBoards();
-          renderActiveBoard();
+          render_synced_view();
         }
       }
     });
@@ -568,11 +650,11 @@ async function init() {
   if (loadingScreen && progressBar && statusText) {
     const startNormalLoading = () => {
       const statuses = [
-        'Initializing core systems...',
-        'Loading boards...',
-        'Syncing tasks...',
-        'Applying preferences...',
-        'Almost ready...'
+        window.i18n.t('loading.core'),
+        window.i18n.t('loading.boards'),
+        window.i18n.t('loading.tasks'),
+        window.i18n.t('loading.preferences'),
+        window.i18n.t('loading.almostReady')
       ];
       
       progressBar.style.transition = 'none'; // Use JS for perfect smoothness
@@ -605,7 +687,7 @@ async function init() {
         statusText.textContent = statuses[Math.min(statusIndex, statuses.length - 1)];
         
         if (progress >= 100) {
-          statusText.textContent = 'Welcome to Sydex!';
+          statusText.textContent = window.i18n.t('loading.welcome');
           setTimeout(() => {
             loadingScreen.style.opacity = '0';
             loadingScreen.style.visibility = 'hidden';
@@ -634,12 +716,12 @@ async function init() {
     };
 
     if (window.electronAPI && window.electronAPI.checkForUpdates) {
-      statusText.textContent = 'Checking for updates...';
+      statusText.textContent = window.i18n.t('update.checking');
       progressBar.style.width = '10%';
       
       window.electronAPI.checkForUpdates().then(result => {
         if (result && result.available) {
-          statusText.textContent = 'Downloading update...';
+          statusText.textContent = window.i18n.t('update.downloading');
           progressBar.style.transition = 'width 0.2s';
           progressBar.style.width = '0%';
           
@@ -647,7 +729,7 @@ async function init() {
           const download_timeout = setTimeout(() => {
             update_timed_out = true;
             console.warn('Update download timed out');
-            statusText.textContent = 'Update download timed out, loading app...';
+            statusText.textContent = window.i18n.t('update.timedOutLoading');
             setTimeout(() => {
               startNormalLoading();
             }, 1200);
@@ -655,9 +737,10 @@ async function init() {
 
           const handle_update_error = (err_msg) => {
             if (update_timed_out) return;
+            update_timed_out = true;
             clearTimeout(download_timeout);
             console.error('Update download error:', err_msg);
-            statusText.textContent = 'Update download failed, loading app...';
+            statusText.textContent = window.i18n.t('update.failedLoading');
             setTimeout(() => {
               startNormalLoading();
             }, 1200);
@@ -671,13 +754,13 @@ async function init() {
           window.electronAPI.onUpdateProgress((percent) => {
             if (update_timed_out) return;
             progressBar.style.width = `${percent}%`;
-            statusText.textContent = `Downloading update... ${Math.round(percent)}%`;
+            statusText.textContent = `${window.i18n.t('update.downloading')} ${Math.round(percent)}%`;
           });
 
           window.electronAPI.onUpdateDownloaded(() => {
             if (update_timed_out) return;
             clearTimeout(download_timeout);
-            statusText.textContent = 'Update downloaded! Restarting...';
+            statusText.textContent = window.i18n.t('update.restarting');
             progressBar.style.width = '100%';
             setTimeout(() => {
               window.electronAPI.installUpdate();
@@ -742,16 +825,16 @@ function renderBoards() {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="folder-icon" style="transform: ${folder.expanded ? 'rotate(90deg)' : 'rotate(0)'}; transition: transform 0.2s;">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
-          <span style="font-size: 13px; font-weight: 600; text-transform: uppercase; color: var(--text-muted);">${folder.name}</span>
+          <span style="font-size: 13px; font-weight: 600; text-transform: uppercase; color: var(--text-muted);">${escape_html(folder.name)}</span>
         </div>
         <div style="display: flex; gap: 2px;">
-          <button class="icon-btn add-nested-board-btn tooltip-btn" data-tooltip="Add Board" style="opacity: 0; transition: opacity 0.2s;" title=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>
-          <button class="icon-btn delete-folder-btn tooltip-btn" data-tooltip="Delete Folder" style="opacity: 0; transition: opacity 0.2s;" title=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+          <button class="icon-btn add-nested-board-btn tooltip-btn" data-tooltip="${window.i18n.t('tooltip.addBoard')}" style="opacity: 0; transition: opacity 0.2s;" title=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>
+          <button class="icon-btn delete-folder-btn tooltip-btn" data-tooltip="${window.i18n.t('confirm.deleteFolderTitle')}" style="opacity: 0; transition: opacity 0.2s;" title=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
       </div>
     `;
 
-    folderEl.addEventListener('dragover', (e) => { e.preventDefault(); folderEl.style.background = 'rgba(255,255,255,0.05)'; });
+    folderEl.addEventListener('dragover', (e) => { e.preventDefault(); folderEl.style.background = 'rgba(var(--overlay-rgb), 0.05)'; });
     folderEl.addEventListener('dragleave', (e) => folderEl.style.background = '');
     folderEl.addEventListener('drop', (e) => {
       e.preventDefault(); folderEl.style.background = '';
@@ -784,25 +867,25 @@ function renderBoards() {
     deleteBtn.onclick = (e) => {
       e.stopPropagation();
       openConfirmModal(
-        'Delete Folder',
-        `Are you sure you want to delete folder "${folder.name}"?`,
+        window.i18n.t('confirm.deleteFolderTitle'),
+        window.i18n.t('confirm.deleteFolderMessage', { name: folder.name }),
         () => {
           const snap = store.createSnapshot();
           store.deleteFolder(folder.id, true);
           renderBoards();
           renderActiveBoard();
-          notify('Folder and its boards deleted', 'warning', 5000, { text: 'Undo', onClick: () => { store.restoreSnapshot(snap); renderBoards(); renderActiveBoard(true); } });
+          notify(window.i18n.t('notify.folderAndBoardsDeleted'), 'warning', 5000, { text: window.i18n.t('notify.undo'), onClick: () => { store.restoreSnapshot(snap); renderBoards(); renderActiveBoard(true); } });
         },
-        'Delete Folder Only',
+        window.i18n.t('confirm.deleteFolderOnly'),
         () => {
           const snap = store.createSnapshot();
           store.deleteFolder(folder.id, false);
           renderBoards();
           renderActiveBoard();
-          notify('Folder deleted', 'warning', 5000, { text: 'Undo', onClick: () => { store.restoreSnapshot(snap); renderBoards(); renderActiveBoard(true); } });
+          notify(window.i18n.t('notify.folderDeleted'), 'warning', 5000, { text: window.i18n.t('notify.undo'), onClick: () => { store.restoreSnapshot(snap); renderBoards(); renderActiveBoard(true); } });
         }
       );
-      confirmYesBtn.textContent = 'Delete with Boards';
+      confirmYesBtn.textContent = window.i18n.t('confirm.deleteFolderWithBoards');
     };
 
     const folderBoardsWrapper = document.createElement('div');
@@ -839,7 +922,7 @@ function renderBoards() {
     divider.className = 'sidebar-divider';
     const hasUncategorized = ownedBoards.some(b => !b.folderId);
     if (hasUncategorized) {
-      divider.innerHTML = '<div class="divider-line"></div><span class="divider-label">Uncategorized</span><div class="divider-line"></div>';
+      divider.innerHTML = `<div class="divider-line"></div><span class="divider-label">${window.i18n.t('nav.uncategorized')}</span><div class="divider-line"></div>`;
     } else {
       divider.innerHTML = '<div class="divider-line"></div>';
     }
@@ -848,7 +931,7 @@ function renderBoards() {
     // Drop box - only visible during drag
     const dropBox = document.createElement('li');
     dropBox.className = 'uncategorized-drop-box';
-    dropBox.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Drop here to uncategorize';
+    dropBox.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> ' + window.i18n.t('nav.dropToUncategorize');
     dropBox.addEventListener('dragover', (e) => { e.preventDefault(); dropBox.classList.add('drop-box-active'); });
     dropBox.addEventListener('dragleave', () => dropBox.classList.remove('drop-box-active'));
     dropBox.addEventListener('drop', (e) => {
@@ -868,7 +951,7 @@ function renderBoards() {
       // Optional: Add owner name indicator
       const nameSpan = el.querySelector('.board-name');
       if (nameSpan && board.ownerName) {
-        nameSpan.innerHTML = `${board.name} <span style="font-size: 10px; color: var(--primary-color); opacity: 0.8; margin-left: 5px; border: 1px solid var(--primary-color); padding: 1px 4px; border-radius: 4px;">@${board.ownerName}</span>`;
+        nameSpan.innerHTML = `${escape_html(board.name)} <span style="font-size: 10px; color: var(--primary-color); opacity: 0.8; margin-left: 5px; border: 1px solid var(--primary-color); padding: 1px 4px; border-radius: 4px;">@${escape_html(board.ownerName)}</span>`;
       }
       sharedBoardList.appendChild(el);
     });
@@ -995,7 +1078,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
     
     boardTitleDisplay.classList.remove('hidden');
     boardTitleEdit.classList.add('hidden');
-    activeBoardTitle.textContent = 'Home Dashboard';
+    set_page_title('home.dashboard');
     boardView.classList.add('hidden');
     editBoardTitleBtn.classList.add('hidden');
     if (addColumnBtn) addColumnBtn.classList.add('hidden');
@@ -1013,6 +1096,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
 
   boardTitleDisplay.classList.remove('hidden');
   boardTitleEdit.classList.add('hidden');
+  activeBoardTitle.removeAttribute('data-i18n');
   activeBoardTitle.textContent = board.name;
   boardView.classList.remove('hidden');
   
@@ -1022,6 +1106,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
   } else {
     boardView.style.background = ''; // reset to default
   }
+  boardView.dataset.tone = get_background_tone(board.background);
 
   editBoardTitleBtn.classList.remove('hidden');
   if (addColumnBtn) addColumnBtn.classList.remove('hidden');
@@ -1049,7 +1134,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
           <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
         </svg>
       `;
-      collaboratorsBtn.title = 'Manage Collaborators';
+      collaboratorsBtn.title = window.i18n.t('tooltip.manageCollaborators');
     } else {
       collaboratorsBtn.classList.add('hidden');
     }
@@ -1068,7 +1153,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
         <line x1="9" y1="21" x2="9" y2="9"></line>
       </svg>
       <h2>${window.i18n ? window.i18n.t('board.empty.title') : 'This board is empty'}</h2>
-      <p>${window.i18n ? window.i18n.t('board.empty.desc') : 'Click the <span style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: rgba(255,255,255,0.05); border-radius: 4px; border: 1px solid rgba(255,255,255,0.1); font-weight: 600; vertical-align: middle; margin: 0 2px; transform: translateY(-1px);">+</span> icon in the top right to add your first category.'}</p>
+      <p>${window.i18n ? window.i18n.t('board.empty.desc') : 'Click the <span style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: rgba(var(--overlay-rgb), 0.05); border-radius: 4px; border: 1px solid rgba(var(--overlay-rgb), 0.1); font-weight: 600; vertical-align: middle; margin: 0 2px; transform: translateY(-1px);">+</span> icon in the top right to add your first category.'}</p>
     `;
     boardView.appendChild(emptyState);
   } else {
@@ -1155,6 +1240,7 @@ columnsContainer.addEventListener('drop', (e) => {
   if (draggedId !== targetColId) {
     store.reorderColumn(draggedId, targetColId);
     renderActiveBoard();
+    flush_pending_sync();
   }
 });
 
@@ -1220,8 +1306,8 @@ function createColumnElement(column) {
         const oldName = column.name;
         store.renameColumn(column.id, newName);
         title.textContent = newName;
-        notify('Category renamed', 'info', 4000, {
-          text: 'Undo',
+        notify(window.i18n.t('notify.categoryRenamed'), 'info', 4000, {
+          text: window.i18n.t('notify.undo'),
           onClick: () => {
             store.renameColumn(column.id, oldName);
             title.textContent = oldName;
@@ -1229,11 +1315,12 @@ function createColumnElement(column) {
         });
       }
       input.replaceWith(title);
+      flush_pending_sync();
     };
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); save(); }
-      if (e.key === 'Escape') { saved = true; input.replaceWith(title); }
+      if (e.key === 'Escape') { saved = true; input.replaceWith(title); flush_pending_sync(); }
     });
     input.addEventListener('blur', () => setTimeout(save, 100));
   };
@@ -1246,7 +1333,7 @@ function createColumnElement(column) {
   // Rename button
   const renameBtn = document.createElement('button');
   renameBtn.className = 'icon-btn tooltip-btn tooltip-top';
-  renameBtn.dataset.tooltip = 'Rename';
+  renameBtn.dataset.tooltip = window.i18n.t('context.rename');
   renameBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
   renameBtn.onclick = (e) => {
     e.stopPropagation();
@@ -1259,7 +1346,7 @@ function createColumnElement(column) {
 
   const deleteBtn = document.createElement('button');
   deleteBtn.className = 'icon-btn tooltip-btn tooltip-top';
-  deleteBtn.dataset.tooltip = 'Delete Category';
+  deleteBtn.dataset.tooltip = window.i18n.t('tooltip.deleteCategory');
   deleteBtn.innerHTML = originalColDeleteIcon;
   deleteBtn.onclick = () => {
     if (!colDeleteConfirmState) {
@@ -1268,7 +1355,7 @@ function createColumnElement(column) {
       deleteBtn.style.color = 'var(--danger-color)';
       deleteBtn.style.width = 'auto';
       deleteBtn.style.padding = '0 6px';
-      deleteBtn.dataset.tooltip = 'Click to confirm';
+      deleteBtn.dataset.tooltip = window.i18n.t('tooltip.clickToConfirm');
       
       colDeleteTimer = setTimeout(() => {
         colDeleteConfirmState = false;
@@ -1276,7 +1363,7 @@ function createColumnElement(column) {
         deleteBtn.style.color = '';
         deleteBtn.style.width = '';
         deleteBtn.style.padding = '';
-        deleteBtn.dataset.tooltip = 'Delete Category';
+        deleteBtn.dataset.tooltip = window.i18n.t('tooltip.deleteCategory');
       }, 3000);
     } else {
       clearTimeout(colDeleteTimer);
@@ -1295,8 +1382,8 @@ function createColumnElement(column) {
         const snap = store.createSnapshot();
         store.deleteColumn(column.id);
         renderActiveBoard(false, oldPositions);
-        notify('Category deleted', 'warning', 5000, {
-          text: 'Undo',
+        notify(window.i18n.t('notify.categoryDeleted'), 'warning', 5000, {
+          text: window.i18n.t('notify.undo'),
           onClick: () => {
             // 1. Record current positions before undo
             const colElements = Array.from(document.querySelectorAll('.column:not(.inline-new-column)'));
@@ -1306,7 +1393,7 @@ function createColumnElement(column) {
             });
 
             // 2. Restore and render without full board animation
-            store.restoreSnapshot(snap);
+            store.restoreSnapshot(snap, true);
             renderActiveBoard(false);
 
             // 3. Find elements again and animate
@@ -1359,7 +1446,7 @@ function createColumnElement(column) {
 
   const clearBtn = document.createElement('button');
   clearBtn.className = 'icon-btn tooltip-btn tooltip-top';
-  clearBtn.dataset.tooltip = 'Clear Tasks';
+  clearBtn.dataset.tooltip = window.i18n.t('tooltip.clearTasks');
   clearBtn.innerHTML = originalClearIcon;
   clearBtn.onclick = () => {
     if (column.tasks.length === 0) return;
@@ -1369,14 +1456,14 @@ function createColumnElement(column) {
       clearConfirmState = true;
       clearBtn.innerHTML = confirmClearIcon;
       clearBtn.style.color = 'var(--danger-color)';
-      clearBtn.dataset.tooltip = 'Confirm Clear';
+      clearBtn.dataset.tooltip = window.i18n.t('tooltip.confirmClear');
       
       // Auto-reset if user doesn't click within 3 seconds
       clearTimer = setTimeout(() => {
         clearConfirmState = false;
         clearBtn.innerHTML = originalClearIcon;
         clearBtn.style.color = '';
-        clearBtn.dataset.tooltip = 'Clear Tasks';
+        clearBtn.dataset.tooltip = window.i18n.t('tooltip.clearTasks');
       }, 3000);
     } else {
       // Step 2: Execute clear
@@ -1384,7 +1471,7 @@ function createColumnElement(column) {
       const snap = store.createSnapshot();
       store.clearColumnTasks(column.id);
       renderActiveBoard();
-      notify('Tasks cleared', 'warning', 5000, { text: 'Undo', onClick: () => { store.restoreSnapshot(snap); renderActiveBoard(true); } });
+      notify(window.i18n.t('notify.tasksCleared'), 'warning', 5000, { text: window.i18n.t('notify.undo'), onClick: () => { store.restoreSnapshot(snap, true); renderActiveBoard(true); } });
     }
   };
 
@@ -1410,7 +1497,7 @@ function createColumnElement(column) {
   if (column.tasks.length === 0) {
     const emptyState = document.createElement('div');
     emptyState.className = 'empty-column-msg';
-    emptyState.textContent = 'No tasks here';
+    emptyState.textContent = window.i18n.t('column.empty');
     taskList.appendChild(emptyState);
   } else {
     column.tasks.forEach(task => {
@@ -1458,13 +1545,13 @@ function createTaskElement(task, columnId) {
   if (assignee !== 'none') {
     const badge = document.createElement('div');
     badge.className = 'task-assignee-badge';
-    badge.style.cssText = 'display: inline-flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, 0.08); color: var(--text-muted); padding: 2px 6px; font-size: 11px; border-radius: 4px; font-weight: 500;';
+    badge.style.cssText = 'display: inline-flex; align-items: center; gap: 4px; background: rgba(var(--overlay-rgb), 0.08); color: var(--text-muted); padding: 2px 6px; font-size: 11px; border-radius: 4px; font-weight: 500;';
     badge.innerHTML = `
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
         <circle cx="12" cy="7" r="4"></circle>
       </svg>
-      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:80px;">${assignee}</span>
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:80px;">${escape_html(assignee)}</span>
     `;
     badgesRow.appendChild(badge);
   }
@@ -1512,8 +1599,8 @@ function createTaskElement(task, columnId) {
       const snap = store.createSnapshot();
       store.deleteTask(columnId, task.id);
       renderActiveBoard();
-      notify('Task deleted', 'warning', 5000, {
-        text: 'Undo',
+      notify(window.i18n.t('notify.taskDeleted'), 'warning', 5000, {
+        text: window.i18n.t('notify.undo'),
         onClick: () => {
           // 1. Record current positions before undo
           const taskElements = Array.from(document.querySelectorAll('.task-card:not(.inline-new-task)'));
@@ -1523,7 +1610,7 @@ function createTaskElement(task, columnId) {
           });
 
           // 2. Restore and render without full board animation
-          store.restoreSnapshot(snap);
+          store.restoreSnapshot(snap, true);
           renderActiveBoard(false);
 
           // 3. Find elements again and animate
@@ -1918,7 +2005,7 @@ function startEditTask(div, task, columnId) {
   topRow.appendChild(actionsDiv);
 
   const priorityRow = document.createElement('div');
-  priorityRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(255,255,255,0.05); padding-top:6px;';
+  priorityRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(var(--overlay-rgb), 0.05); padding-top:6px;';
   
   const priorityLabel = document.createElement('span');
   priorityLabel.textContent = window.i18n ? window.i18n.t('priority.label') : 'Priority:';
@@ -1936,7 +2023,7 @@ function startEditTask(div, task, columnId) {
   const board = store.getActiveBoard();
   if (board && (board.hasCollaborators || board.isShared)) {
     const assigneeRow = document.createElement('div');
-    assigneeRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(255,255,255,0.05); padding-top:6px;';
+    assigneeRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(var(--overlay-rgb), 0.05); padding-top:6px;';
     
     const assigneeLabel = document.createElement('span');
     assigneeLabel.textContent = window.i18n ? window.i18n.t('assignee.label') : 'Assignee:';
@@ -1963,12 +2050,14 @@ function startEditTask(div, task, columnId) {
       store.editTask(columnId, task.id, newText, newPriority, newAssignee);
     }
     renderActiveBoard();
+    flush_pending_sync();
   };
 
   const cancelEdit = () => {
     if (finished) return;
     finished = true;
     renderActiveBoard();
+    flush_pending_sync();
   };
 
   saveBtn.addEventListener('click', (e) => { e.stopPropagation(); saveEdit(); });
@@ -1990,7 +2079,7 @@ function startEditTask(div, task, columnId) {
 function handleDragOver(e) {
   e.preventDefault();
   const taskList = e.currentTarget;
-  taskList.style.background = 'rgba(255, 255, 255, 0.05)';
+  taskList.style.background = 'rgba(var(--overlay-rgb), 0.05)';
 
   const afterElement = getDragAfterElement(taskList, e.clientY);
   const draggable = document.querySelector('.dragging');
@@ -2030,6 +2119,7 @@ function handleDrop(e) {
     store.moveTask(sourceColId, targetColId, taskId, targetIndex);
     // Render to sync IDs and state properly
     renderActiveBoard();
+    flush_pending_sync();
   }
 }
 
@@ -2132,7 +2222,7 @@ function buildStatsView(board) {
 
   let segmentsSVG = '';
   if (totalTasks === 0) {
-    segmentsSVG = `<circle cx="100" cy="100" r="${radius}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="${strokeWidth}" />`;
+    segmentsSVG = `<circle cx="100" cy="100" r="${radius}" fill="none" stroke="rgba(var(--overlay-rgb), 0.06)" stroke-width="${strokeWidth}" />`;
   } else {
     segments.forEach((seg, i) => {
       const dashLen = (seg.percent / 100) * circumference;
@@ -2155,9 +2245,9 @@ function buildStatsView(board) {
 
   // Legend items
   const legendHTML = segments.map((seg, i) => `
-    <div class="stats-legend-item" data-index="${i}" data-name="${seg.name}" data-count="${seg.count}" data-color="${seg.color}">
+    <div class="stats-legend-item" data-index="${i}" data-name="${escape_html(seg.name)}" data-count="${seg.count}" data-color="${seg.color}">
       <span class="stats-legend-dot" style="background: ${seg.color};"></span>
-      <span class="stats-legend-name">${seg.name}</span>
+      <span class="stats-legend-name">${escape_html(seg.name)}</span>
       <span class="stats-legend-count">${seg.count}</span>
     </div>
   `).join('');
@@ -2171,7 +2261,7 @@ function buildStatsView(board) {
       </svg>
       <div class="donut-center-label">
         <span class="donut-total-number">${totalTasks}</span>
-        <span class="donut-total-text">${totalTasks === 1 ? 'Task' : 'Tasks'}</span>
+        <span class="donut-total-text">${window.i18n.t(totalTasks === 1 ? 'stats.task' : 'stats.tasks')}</span>
       </div>
       <div class="donut-tooltip">
         <span class="donut-tooltip-dot"></span>
@@ -2180,8 +2270,8 @@ function buildStatsView(board) {
       </div>
     </div>
     <div class="stats-legend">
-      <h3 class="stats-legend-title">Categories</h3>
-      ${legendHTML || '<p class="stats-legend-empty">No categories yet.</p>'}
+      <h3 class="stats-legend-title">${window.i18n.t('stats.categories')}</h3>
+      ${legendHTML || `<p class="stats-legend-empty">${window.i18n.t('stats.noCategories')}</p>`}
     </div>
   `;
 
@@ -2198,7 +2288,7 @@ function buildStatsView(board) {
     if (!seg) return;
     tooltipDot.style.background = seg.color;
     tooltipName.textContent = seg.name;
-    tooltipCount.textContent = seg.count + ' tasks';
+    tooltipCount.textContent = `${seg.count} ${window.i18n.t(seg.count === 1 ? 'stats.task' : 'stats.tasks')}`;
     tooltip.classList.add('visible');
     visuals.forEach(v => {
       v.style.opacity = v.getAttribute('data-index') === String(index) ? '1' : '0.25';
@@ -2336,11 +2426,13 @@ if (settingsBtn) {
       
       boardTitleDisplay.classList.remove('hidden');
       boardTitleEdit.classList.add('hidden');
-      activeBoardTitle.textContent = 'Settings';
+      set_page_title('settings.title');
       editBoardTitleBtn.classList.add('hidden');
       if (addColumnBtn) addColumnBtn.classList.add('hidden');
       if (boardSearchContainer) boardSearchContainer.classList.add('hidden');
       if (statsBtn) statsBtn.classList.add('hidden');
+      if (extrasBtn) extrasBtn.classList.add('hidden');
+      if (collaboratorsBtn) collaboratorsBtn.classList.add('hidden');
     }
   };
 }
@@ -2350,39 +2442,154 @@ const settingsNewPasswordInput = document.getElementById('settings-new-password'
 const settingsPasswordError = document.getElementById('settings-password-error');
 const btnChangePassword = document.getElementById('btn-change-password');
 
-if (settingsNewPasswordInput) {
-  settingsNewPasswordInput.addEventListener('input', () => {
-    validateInput(settingsNewPasswordInput, settingsPasswordError, /^(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|~`\-]).{8,}$/);
-  });
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|~`\-]).{8,}$/;
+const RESEND_DELAY_SECONDS = 60;
+
+function get_account_email() {
+  const stored_user = localStorage.getItem('sydex_user');
+  return stored_user ? JSON.parse(stored_user).email || '' : '';
 }
 
-if (btnChangePassword) {
-  btnChangePassword.onclick = async () => {
-    const currentPassword = document.getElementById('settings-current-password').value;
-    const newPassword = settingsNewPasswordInput.value;
-    
-    if (!currentPassword || !newPassword) {
-      return notify('Please fill in all password fields', 'warning');
-    }
-    
-    const isNewPasswordValid = /^(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|~`\-]).{8,}$/.test(newPassword);
-    if (!isNewPasswordValid) {
-      return notify('New password does not meet the requirements', 'error');
-    }
-    
-    btnChangePassword.textContent = 'Updating...';
+function create_password_reset({ elements, text_keys, get_email, on_success }) {
+  const { status, request_step, confirm_step, send_btn, resend_btn, code_input, password_input, password_error, submit_btn } = elements;
+  let reset_email = '';
+  let pending_action = null;
+  let seconds_until_resend = 0;
+  let resend_timer = null;
+  let session_id = 0;
+
+  const render = () => {
+    const is_code_sent = reset_email !== '';
+    const is_busy = pending_action !== null;
+    status.textContent = is_code_sent
+      ? window.i18n.t(text_keys.sent, { email: reset_email })
+      : window.i18n.t(text_keys.intro);
+    request_step.classList.toggle('hidden', is_code_sent);
+    confirm_step.classList.toggle('hidden', !is_code_sent);
+    resend_btn.classList.toggle('hidden', !is_code_sent);
+    send_btn.textContent = window.i18n.t(pending_action === 'send' ? 'reset.sending' : 'reset.send');
+    submit_btn.textContent = window.i18n.t(pending_action === 'submit' ? 'reset.submitting' : 'reset.submit');
+    resend_btn.textContent = seconds_until_resend > 0
+      ? window.i18n.t('reset.resendIn', { seconds: seconds_until_resend })
+      : window.i18n.t('reset.resend');
+    send_btn.disabled = is_busy;
+    submit_btn.disabled = is_busy;
+    resend_btn.disabled = is_busy || seconds_until_resend > 0;
+  };
+
+  const stop_resend_countdown = () => {
+    clearInterval(resend_timer);
+    seconds_until_resend = 0;
+  };
+
+  const start_resend_countdown = () => {
+    stop_resend_countdown();
+    seconds_until_resend = RESEND_DELAY_SECONDS;
+    resend_timer = setInterval(() => {
+      seconds_until_resend -= 1;
+      if (seconds_until_resend <= 0) stop_resend_countdown();
+      render();
+    }, 1000);
+  };
+
+  const reset = () => {
+    session_id += 1;
+    stop_resend_countdown();
+    reset_email = '';
+    pending_action = null;
+    code_input.value = '';
+    password_input.value = '';
+    validateInput(password_input, password_error, PASSWORD_PATTERN);
+    render();
+  };
+
+  const run_action = async (action_name, action) => {
+    if (pending_action) return false;
+    const action_session_id = session_id;
+    pending_action = action_name;
+    render();
     try {
-      await window.api.changePassword(currentPassword, newPassword);
-      notify('Password updated successfully', 'success');
-      document.getElementById('settings-current-password').value = '';
-      settingsNewPasswordInput.value = '';
+      await action();
+      return action_session_id === session_id;
     } catch (err) {
-      notify(err.message, 'error');
+      if (action_session_id === session_id) {
+        notify(window.i18n.t(`reset.error.${err.error_code || 'offline'}`), 'error', 5000);
+      }
+      return false;
     } finally {
-      btnChangePassword.textContent = 'Update Password';
+      if (action_session_id === session_id) {
+        pending_action = null;
+        render();
+      }
     }
   };
+
+  const send_code = async (email) => {
+    if (!EMAIL_PATTERN.test(email)) {
+      notify(window.i18n.t('reset.error.invalid_email'), 'warning');
+      return;
+    }
+    const is_sent = await run_action('send', () => window.api.request_password_reset(email, window.i18n.getLanguage()));
+    if (!is_sent) return;
+    reset_email = email;
+    code_input.value = '';
+    start_resend_countdown();
+    render();
+    code_input.focus();
+  };
+
+  const submit = async () => {
+    const code = code_input.value.trim();
+    const new_password = password_input.value;
+    if (!code) {
+      notify(window.i18n.t('reset.codeRequired'), 'warning');
+      return;
+    }
+    if (!PASSWORD_PATTERN.test(new_password)) {
+      notify(window.i18n.t('reset.error.weak_password'), 'error', 5000);
+      return;
+    }
+    const email = reset_email;
+    const is_updated = await run_action('submit', () => window.api.confirm_password_reset(email, code, new_password));
+    if (!is_updated) return;
+    reset();
+    on_success(email);
+  };
+
+  const request_code = () => send_code(get_email().trim());
+
+  send_btn.onclick = request_code;
+  resend_btn.onclick = () => send_code(reset_email);
+  submit_btn.onclick = submit;
+  password_input.addEventListener('input', () => validateInput(password_input, password_error, PASSWORD_PATTERN));
+  [code_input, password_input].forEach(input => {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit();
+    });
+  });
+  window.addEventListener('languageChanged', render);
+  render();
+
+  return { reset, request_code };
 }
+
+const settings_password_reset = create_password_reset({
+  elements: {
+    status: document.getElementById('settings-reset-status'),
+    request_step: document.getElementById('settings-reset-send'),
+    confirm_step: document.getElementById('settings-reset-confirm'),
+    send_btn: document.getElementById('settings-reset-send'),
+    resend_btn: document.getElementById('settings-reset-resend'),
+    code_input: document.getElementById('settings-reset-code'),
+    password_input: settingsNewPasswordInput,
+    password_error: settingsPasswordError,
+    submit_btn: btnChangePassword
+  },
+  text_keys: { intro: 'reset.settingsIntro', sent: 'reset.settingsSent' },
+  get_email: get_account_email,
+  on_success: () => notify(window.i18n.t('reset.done'), 'success')
+});
 
 // Custom Theme Dropdown Logic
 const themeDropdown = document.getElementById('theme-dropdown');
@@ -2397,21 +2604,24 @@ if (themeDropdown && themeSelected && themeOptions) {
 
   const options = themeOptions.querySelectorAll('.dropdown-option');
   options.forEach(option => {
+    const is_saved_theme = option.dataset.value === window.theme_manager.get_theme();
+    option.classList.toggle('active', is_saved_theme);
+    if (is_saved_theme) set_dropdown_label(themeSelected.querySelector('span'), option);
+  });
+  options.forEach(option => {
     option.onclick = () => {
       // Update active class
       options.forEach(o => o.classList.remove('active'));
       option.classList.add('active');
       
       // Update selected text
-      themeSelected.querySelector('span').textContent = option.textContent;
+      set_dropdown_label(themeSelected.querySelector('span'), option);
       
       // Close dropdown
       themeDropdown.classList.remove('open');
       
       // Apply theme change
-      if (window.api && window.api.setTheme) {
-        window.api.setTheme(option.dataset.value);
-      }
+      window.theme_manager.set_theme(option.dataset.value);
     };
   });
 
@@ -2488,7 +2698,7 @@ if (startupDropdown && startupSelected && startupOptionsEl) {
   startupOpts.forEach(o => {
     o.classList.toggle('active', o.dataset.value === savedStartup);
     if (o.dataset.value === savedStartup) {
-      startupSelected.querySelector('span').textContent = o.textContent;
+      set_dropdown_label(startupSelected.querySelector('span'), o);
     }
   });
 
@@ -2501,10 +2711,10 @@ if (startupDropdown && startupSelected && startupOptionsEl) {
     option.onclick = () => {
       startupOpts.forEach(o => o.classList.remove('active'));
       option.classList.add('active');
-      startupSelected.querySelector('span').textContent = option.textContent;
+      set_dropdown_label(startupSelected.querySelector('span'), option);
       startupDropdown.classList.remove('open');
       localStorage.setItem('sydex-startup-location', option.dataset.value);
-      notify('Startup location updated', 'success', 2000);
+      notify(window.i18n.t('notify.startupLocationUpdated'), 'success', 2000);
     };
   });
 
@@ -2556,11 +2766,11 @@ if (closeDropdown && closeSelected && closeOptionsEl) {
         if (window.electronAPI && window.electronAPI.saveSettings) {
           const currentSettings = await window.electronAPI.getSettings().catch(() => ({}));
           await window.electronAPI.saveSettings({ ...currentSettings, closeBehavior: behavior });
-          notify('Close behavior updated', 'success', 2000);
+          notify(window.i18n.t('notify.closeBehaviorUpdated'), 'success', 2000);
         }
       } catch (err) {
         console.error('Failed to save close behavior settings:', err);
-        notify('Failed to update close behavior.', 'error');
+        notify(window.i18n.t('notify.settingFailed'), 'error');
       }
     };
   });
@@ -2591,12 +2801,12 @@ if (hwAccelToggle || runOnStartupToggle) {
       try {
         await window.electronAPI.saveSettings({ hardwareAcceleration: isEnabled });
         openConfirmModal(
-          'Restart Required',
-          'Hardware acceleration settings have changed. The application needs to restart to apply these rendering changes.',
+          window.i18n.t('confirm.restartTitle'),
+          window.i18n.t('confirm.restartMessage'),
           () => window.electronAPI.relaunchApp(),
           null, null,
-          'Restart Now',
-          'Restart Later'
+          window.i18n.t('confirm.restartNow'),
+          window.i18n.t('confirm.later')
         );
       } catch (err) {
         console.error('Failed to save hardware acceleration settings:', err);
@@ -2611,10 +2821,10 @@ if (hwAccelToggle || runOnStartupToggle) {
           const currentSettings = await window.electronAPI.getSettings().catch(() => ({}));
           await window.electronAPI.saveSettings({ ...currentSettings, runOnStartup: isEnabled });
           
-          notify(isEnabled ? 'Sydex will now launch automatically on startup.' : 'Sydex will no longer launch on startup.', 'success');
+          notify(window.i18n.t(isEnabled ? 'notify.startupEnabled' : 'notify.startupDisabled'), 'success');
         } catch (err) {
           console.error('Failed to save run on startup settings:', err);
-          notify('Failed to update startup settings.', 'error');
+          notify(window.i18n.t('notify.settingFailed'), 'error');
         }
       });
     }
@@ -2625,18 +2835,18 @@ if (hwAccelToggle || runOnStartupToggle) {
       // Revert the toggle visually
       hwAccelToggle.checked = !e.target.checked;
       openConfirmModal(
-        'Update Required',
-        'Hardware acceleration module was just installed. You must restart the app completely (close and reopen) to use this feature for the first time.',
+        window.i18n.t('confirm.restartTitle'),
+        window.i18n.t('confirm.reopenMessage'),
         () => {
           if (window.electronAPI && window.electronAPI.relaunchApp) {
             window.electronAPI.relaunchApp();
           } else {
-            notify('Please close and reopen the app manually.', 'warning', 5000);
+            notify(window.i18n.t('notify.reopenManually'), 'warning', 5000);
           }
         },
         null, null,
-        'Got it',
-        'Cancel'
+        window.i18n.t('confirm.gotIt'),
+        window.i18n.t('modal.cancel')
       );
     });
   }
@@ -2661,10 +2871,10 @@ if (permEmailsToggle) {
   permEmailsToggle.addEventListener('change', async (e) => {
     try {
       await window.api.updatePermissions({ permEmails: e.target.checked ? 1 : 0 });
-      notify(e.target.checked ? 'Commercial emails enabled' : 'Commercial emails disabled', 'success');
+      notify(window.i18n.t(e.target.checked ? 'notify.emailsEnabled' : 'notify.emailsDisabled'), 'success');
     } catch (err) {
       e.target.checked = !e.target.checked;
-      notify('Failed to update preference', 'error');
+      notify(window.i18n.t('notify.settingFailed'), 'error');
     }
   });
 }
@@ -2673,10 +2883,10 @@ if (permTelemetryToggle) {
   permTelemetryToggle.addEventListener('change', async (e) => {
     try {
       await window.api.updatePermissions({ permTelemetry: e.target.checked ? 1 : 0 });
-      notify(e.target.checked ? 'Telemetry enabled' : 'Telemetry disabled', 'success');
+      notify(window.i18n.t(e.target.checked ? 'notify.telemetryEnabled' : 'notify.telemetryDisabled'), 'success');
     } catch (err) {
       e.target.checked = !e.target.checked;
-      notify('Failed to update preference', 'error');
+      notify(window.i18n.t('notify.settingFailed'), 'error');
     }
   });
 }
@@ -2697,7 +2907,7 @@ function createInlineColumn() {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'inline-edit-input';
-  input.placeholder = 'Category name...';
+  input.placeholder = window.i18n.t('placeholder.categoryName');
   input.maxLength = 30;
   input.style.cssText = 'width:100%; font-size:15px; font-weight:500; padding:4px 0; background:transparent; border:none; border-bottom:2px solid var(--primary-color); outline:none; color:var(--text-main);';
 
@@ -2707,7 +2917,7 @@ function createInlineColumn() {
   const saveBtn = document.createElement('button');
   saveBtn.className = 'primary-btn';
   saveBtn.style.padding = '6px 12px';
-  saveBtn.textContent = 'Add Category';
+  saveBtn.textContent = window.i18n.t('context.addCategory');
 
   const cancelBtn = document.createElement('button');
   cancelBtn.className = 'icon-btn';
@@ -2769,11 +2979,7 @@ function createInlineColumn() {
     div.style.animation = 'inlineFadeOut 0.15s ease forwards';
     setTimeout(() => {
       div.remove();
-      if (window._pendingSync) {
-        window._pendingSync = false;
-        renderBoards();
-        renderActiveBoard();
-      }
+      flush_pending_sync();
     }, 150);
   };
 
@@ -2815,7 +3021,7 @@ function createInlineBoard(folderId) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'inline-edit-input';
-  input.placeholder = 'Board name...';
+  input.placeholder = window.i18n.t('placeholder.boardName');
   input.maxLength = 20;
   input.style.cssText = 'width:100%; font-size:14px; padding:0; background:transparent; border-bottom:1px solid var(--primary-color) !important;';
 
@@ -2878,14 +3084,14 @@ function createInlineBoard(folderId) {
       }, 180);
     } else {
       li.style.animation = 'inlineFadeOut 0.15s ease forwards';
-      setTimeout(() => li.remove(), 150);
+      setTimeout(() => { li.remove(); flush_pending_sync(); }, 150);
     }
   };
 
   const cancelInline = () => {
     saved = true;
     li.style.animation = 'inlineFadeOut 0.15s ease forwards';
-    setTimeout(() => li.remove(), 150);
+    setTimeout(() => { li.remove(); flush_pending_sync(); }, 150);
   };
 
   saveBtn.onclick = (e) => { e.stopPropagation(); saveInlineBoard(); };
@@ -2925,7 +3131,7 @@ function createInlineFolder() {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'inline-edit-input';
-  input.placeholder = 'Folder name...';
+  input.placeholder = window.i18n.t('placeholder.folderName');
   input.maxLength = 20;
   input.style.cssText = 'width:100%; font-size:13px; padding:0; background:transparent; font-weight:600; border-bottom:1px solid var(--primary-color) !important;';
 
@@ -2961,17 +3167,18 @@ function createInlineFolder() {
         li.remove();
         store.addFolder(name);
         renderBoards();
+        flush_pending_sync();
       }, 180);
     } else {
       li.style.animation = 'inlineFadeOut 0.15s ease forwards';
-      setTimeout(() => li.remove(), 150);
+      setTimeout(() => { li.remove(); flush_pending_sync(); }, 150);
     }
   };
 
   const cancelInline = () => {
     saved = true;
     li.style.animation = 'inlineFadeOut 0.15s ease forwards';
-    setTimeout(() => li.remove(), 150);
+    setTimeout(() => { li.remove(); flush_pending_sync(); }, 150);
   };
 
   saveBtn.onclick = (e) => { e.stopPropagation(); saveInlineFolder(); };
@@ -3008,19 +3215,19 @@ function createInlineJoinBoard() {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'inline-edit-input';
-  input.placeholder = 'Invite Code...';
+  input.placeholder = window.i18n.t('placeholder.inviteCode');
   input.maxLength = 10;
   input.style.cssText = 'width:100%; font-size:13px; padding:0; background:transparent; font-weight:600; border-bottom:1px solid var(--primary-color) !important;';
 
   const joinBtn = document.createElement('button');
   joinBtn.className = 'icon-btn tooltip-btn';
-  joinBtn.dataset.tooltip = 'Join';
+  joinBtn.dataset.tooltip = window.i18n.t('tooltip.join');
   joinBtn.style.cssText = 'flex-shrink:0; color:var(--primary-color);';
   joinBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
   const cancelBtn = document.createElement('button');
   cancelBtn.className = 'icon-btn tooltip-btn';
-  cancelBtn.dataset.tooltip = 'Cancel';
+  cancelBtn.dataset.tooltip = window.i18n.t('modal.cancel');
   cancelBtn.style.cssText = 'flex-shrink:0; color:var(--text-muted);';
   cancelBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
 
@@ -3043,14 +3250,14 @@ function createInlineJoinBoard() {
       icon.innerHTML = '<div class="spinner" style="width:14px; height:14px; border:2px solid var(--primary-color); border-top-color:transparent; border-radius:50%; animation:spin 1s linear infinite;"></div>';
       
       window.api.joinBoard(code).then(res => {
-        notify('Successfully joined board!', 'success');
+        notify(window.i18n.t('notify.joinedBoard'), 'success');
         return store.load();
       }).then(() => {
         li.remove();
         renderBoards();
         renderActiveBoard();
       }).catch(err => {
-        notify(err.message || 'Failed to join board', 'error');
+        notify(get_error_text(err, 'serverError.Server error'), 'error');
         input.disabled = false;
         processing = false;
         icon.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary-color)" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>';
@@ -3058,14 +3265,14 @@ function createInlineJoinBoard() {
       });
     } else {
       li.style.animation = 'inlineFadeOut 0.15s ease forwards';
-      setTimeout(() => li.remove(), 150);
+      setTimeout(() => { li.remove(); flush_pending_sync(); }, 150);
     }
   };
 
   const cancelInline = () => {
     processing = true;
     li.style.animation = 'inlineFadeOut 0.15s ease forwards';
-    setTimeout(() => li.remove(), 150);
+    setTimeout(() => { li.remove(); flush_pending_sync(); }, 150);
   };
 
   joinBtn.onclick = (e) => { e.stopPropagation(); submitJoin(); };
@@ -3097,7 +3304,7 @@ function createInlineTask(columnId, taskList) {
 
   const input = document.createElement('textarea');
   input.className = 'inline-edit-input';
-  input.placeholder = 'Task description...';
+  input.placeholder = window.i18n.t('placeholder.taskDescription');
   input.maxLength = 600;
   input.style.cssText = 'width:100%; font-size:14px; padding:0; background:transparent; border:none; outline:none; color:var(--text-main); resize:none; overflow:hidden; min-height:20px; height:20px; transition: height 0.15s ease;';
   
@@ -3135,7 +3342,7 @@ function createInlineTask(columnId, taskList) {
   topRow.appendChild(actionsDiv);
 
   const priorityRow = document.createElement('div');
-  priorityRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(255,255,255,0.05); padding-top:6px;';
+  priorityRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(var(--overlay-rgb), 0.05); padding-top:6px;';
   
   const priorityLabel = document.createElement('span');
   priorityLabel.textContent = window.i18n ? window.i18n.t('priority.label') : 'Priority:';
@@ -3153,7 +3360,7 @@ function createInlineTask(columnId, taskList) {
   const board = store.getActiveBoard();
   if (board && (board.hasCollaborators || board.isShared)) {
     const assigneeRow = document.createElement('div');
-    assigneeRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(255,255,255,0.05); padding-top:6px;';
+    assigneeRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:6px; border-top:1px solid rgba(var(--overlay-rgb), 0.05); padding-top:6px;';
     
     const assigneeLabel = document.createElement('span');
     assigneeLabel.textContent = window.i18n ? window.i18n.t('assignee.label') : 'Assignee:';
@@ -3188,6 +3395,7 @@ function createInlineTask(columnId, taskList) {
         div.remove();
         store.addTask(columnId, text, priority, assignee);
         renderActiveBoard();
+        flush_pending_sync();
       }, 180);
     } else {
       cancelInline();
@@ -3203,11 +3411,7 @@ function createInlineTask(columnId, taskList) {
         emptyMsg.style.display = '';
       }
       // Apply deferred sync if pending
-      if (window._pendingSync) {
-        window._pendingSync = false;
-        renderBoards();
-        renderActiveBoard();
-      }
+      flush_pending_sync();
     }, 150);
   };
 
@@ -3225,7 +3429,8 @@ function createInlineTask(columnId, taskList) {
 
 editBoardTitleBtn.onclick = () => {
   const board = store.getActiveBoard();
-  if (board) {
+  const is_settings_open = !settingsView.classList.contains('hidden');
+  if (board && !is_settings_open) {
     boardTitleDisplay.classList.add('hidden');
     boardTitleEdit.classList.remove('hidden');
     boardTitleInput.value = board.name;
@@ -3249,6 +3454,7 @@ saveBoardTitleBtn.onclick = () => {
 cancelBoardTitleBtn.onclick = () => {
   boardTitleDisplay.classList.remove('hidden');
   boardTitleEdit.classList.add('hidden');
+  flush_pending_sync();
 };
 
 boardTitleInput.addEventListener('keypress', (e) => {
@@ -3268,7 +3474,7 @@ const confirmAltYesBtn = document.getElementById('confirm-alt-yes-btn');
 let confirmActionCallback = null;
 let confirmAltActionCallback = null;
 
-function openConfirmModal(title, message, callback, altText = null, altCallback = null, confirmText = 'Delete', cancelText = 'Cancel') {
+function openConfirmModal(title, message, callback, altText = null, altCallback = null, confirmText = window.i18n.t('modal.delete'), cancelText = window.i18n.t('modal.cancel')) {
   confirmTitle.textContent = title;
   confirmMessage.textContent = message;
   confirmActionCallback = callback;
@@ -3450,6 +3656,7 @@ if (extrasBtn && extrasMenu && bgPickerPopup) {
       if (activeBoard) {
         store.setBoardBackground(activeBoard.id, bg);
         boardView.style.background = bg;
+        boardView.dataset.tone = get_background_tone(bg);
         updateActiveBgUI(bg);
       }
     });
@@ -3469,7 +3676,7 @@ const NOTIFY_ICONS = {
 function notify(message, type = 'info', duration = 2500, action = null) {
   const toast = document.createElement('div');
   toast.className = `notify-toast notify-${type}`;
-  toast.innerHTML = `${NOTIFY_ICONS[type] || NOTIFY_ICONS.info}<span>${message}</span>`;
+  toast.innerHTML = `${NOTIFY_ICONS[type] || NOTIFY_ICONS.info}<span>${escape_html(message)}</span>`;
   
   if (action) {
     const btn = document.createElement('button');
@@ -3524,7 +3731,7 @@ document.addEventListener('keydown', (e) => {
 // Show refresh notification after reload
 if (sessionStorage.getItem('sydex-refreshed')) {
   sessionStorage.removeItem('sydex-refreshed');
-  setTimeout(() => notify('Application refreshed', 'success', 2500), 300);
+  setTimeout(() => notify(window.i18n.t('notify.refreshed'), 'success', 2500), 300);
 }
 
 // --- AUTH UI CAROUSEL LOGIC ---
@@ -3601,7 +3808,66 @@ if (registerPasswordInput) {
   });
 }
 
+const form_reset = document.getElementById('form-reset');
+const reset_email_input = document.getElementById('reset-email');
+const login_email_input = document.getElementById('login-email');
+const login_password_input = document.getElementById('login-password');
+
+const auth_password_reset = create_password_reset({
+  elements: {
+    status: document.getElementById('auth-reset-status'),
+    request_step: document.getElementById('auth-reset-request'),
+    confirm_step: document.getElementById('auth-reset-confirm'),
+    send_btn: document.getElementById('auth-reset-send'),
+    resend_btn: document.getElementById('auth-reset-resend'),
+    code_input: document.getElementById('reset-code'),
+    password_input: document.getElementById('reset-password'),
+    password_error: document.getElementById('reset-password-error'),
+    submit_btn: document.getElementById('auth-reset-submit')
+  },
+  text_keys: { intro: 'reset.authIntro', sent: 'reset.authSent' },
+  get_email: () => reset_email_input.value,
+  on_success: (email) => {
+    tabLogin.onclick();
+    login_email_input.value = email;
+    login_password_input.value = '';
+    login_password_input.focus();
+    notify(window.i18n.t('reset.doneSignIn'), 'success', 5000);
+  }
+});
+
+function close_reset_form() {
+  form_reset.classList.add('auth-hidden');
+  auth_password_reset.reset();
+}
+
+function open_reset_form() {
+  auth_password_reset.reset();
+  reset_email_input.value = login_email_input.value;
+  formLogin.classList.add('auth-hidden');
+  form_reset.classList.remove('auth-hidden');
+  reset_email_input.focus();
+}
+
+document.getElementById('btn-forgot-password').onclick = open_reset_form;
+document.getElementById('btn-back-to-login').onclick = () => tabLogin.onclick();
+reset_email_input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') auth_password_reset.request_code();
+});
+
+function submit_on_enter(inputs, button) {
+  inputs.forEach(input => {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') button.click();
+    });
+  });
+}
+
+submit_on_enter([login_email_input, login_password_input], btnLogin);
+submit_on_enter([registerUsernameInput, registerEmailInput, registerPasswordInput], btnRegister);
+
 tabLogin.onclick = () => {
+  close_reset_form();
   if (authTabsContainer) authTabsContainer.classList.remove('register-active');
   tabLogin.classList.add('active');
   tabRegister.classList.remove('active');
@@ -3610,6 +3876,7 @@ tabLogin.onclick = () => {
 };
 
 tabRegister.onclick = () => {
+  close_reset_form();
   if (authTabsContainer) authTabsContainer.classList.add('register-active');
   tabRegister.classList.add('active');
   tabLogin.classList.remove('active');
@@ -3620,9 +3887,11 @@ tabRegister.onclick = () => {
 btnLogin.onclick = async () => {
   const email = document.getElementById('login-email').value;
   const password = document.getElementById('login-password').value;
-  if (!email || !password) return notify('Please fill all fields', 'warning');
+  if (!email || !password) return notify(window.i18n.t('notify.fillAllFields'), 'warning');
 
-  btnLogin.textContent = 'Signing In...';
+  if (btnLogin.disabled) return;
+  btnLogin.disabled = true;
+  btnLogin.textContent = window.i18n.t('auth.signingIn');
   try {
     await window.api.login(email, password);
     authScreen.style.opacity = '0';
@@ -3631,16 +3900,18 @@ btnLogin.onclick = async () => {
       authScreen.style.opacity = '1';
     }, 500);
     await store.load();
+    window.api.connectSocket();
     renderBoards();
     renderActiveBoard();
     updateSidebarProfile();
     updateHomeGreeting(true);
-    notify('Logged in successfully', 'success');
+    notify(window.i18n.t('notify.loggedIn'), 'success');
     loadPermissions();
   } catch (err) {
-    notify(err.message, 'error');
+    notify(get_error_text(err, 'serverError.Server error'), 'error');
   } finally {
-    btnLogin.textContent = 'Sign In';
+    btnLogin.textContent = window.i18n.t('auth.signIn');
+    btnLogin.disabled = false;
   }
 };
 
@@ -3648,18 +3919,18 @@ btnRegister.onclick = async () => {
   const username = document.getElementById('register-username').value;
   const email = document.getElementById('register-email').value;
   const password = document.getElementById('register-password').value;
-  if (!username || !email || !password) return notify('Please fill all fields', 'warning');
+  if (!username || !email || !password) return notify(window.i18n.t('notify.fillAllFields'), 'warning');
 
   const isUsernameValid = /^[a-zA-Z0-9]{8,}$/.test(username);
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const isPasswordValid = /^(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|~`\-]).{8,}$/.test(password);
 
   if (!isUsernameValid || !isEmailValid || !isPasswordValid) {
-    return notify('Please fix the errors in the form before submitting', 'error');
+    return notify(window.i18n.t('notify.fixFormErrors'), 'error');
   }
 
   // Check if user already exists before proceeding to setup
-  btnRegister.textContent = 'Checking...';
+  btnRegister.textContent = window.i18n.t('auth.checking');
   btnRegister.disabled = true;
   try {
     await window.api.checkUser(username, email);
@@ -3667,9 +3938,9 @@ btnRegister.onclick = async () => {
     showSetupScreen({ username, email, password });
     authScreen.classList.add('hidden');
   } catch (err) {
-    notify(err.message, 'error');
+    notify(get_error_text(err, 'serverError.Server error'), 'error');
   } finally {
-    btnRegister.textContent = 'Sign Up';
+    btnRegister.textContent = window.i18n.t('auth.createAccount');
     btnRegister.disabled = false;
   }
 };
@@ -3681,7 +3952,7 @@ function showSetupScreen(pendingCredentials) {
   setupScreen.classList.remove('hidden');
 
   let selectedLang = window.i18n ? window.i18n.getLanguage() : 'en';
-  let selectedTheme = 'dark';
+  let selectedTheme = window.theme_manager.get_theme();
 
   const step1 = document.getElementById('setup-step-1');
   const step2 = document.getElementById('setup-step-2');
@@ -3712,7 +3983,7 @@ function showSetupScreen(pendingCredentials) {
   // Reset theme selection
   const themeCards = setupScreen.querySelectorAll('.setup-theme-card');
   themeCards.forEach(c => c.classList.remove('selected'));
-  setupScreen.querySelector('[data-theme="dark"]').classList.add('selected');
+  setupScreen.querySelector(`[data-theme="${selectedTheme}"]`).classList.add('selected');
 
   // Reset checkboxes
   const permEmailsCb = document.getElementById('setup-perm-emails');
@@ -3768,6 +4039,7 @@ function showSetupScreen(pendingCredentials) {
       themeCards.forEach(c => c.classList.remove('selected'));
       card.classList.add('selected');
       selectedTheme = card.dataset.theme;
+      window.theme_manager.set_theme(selectedTheme);
     });
   });
 
@@ -3777,11 +4049,12 @@ function showSetupScreen(pendingCredentials) {
       localStorage.setItem('sydex-theme', selectedTheme);
 
       // Sync the settings dropdown
-      const themeMap = { dark: 'Dark Mode', light: 'Light Mode', system: 'System Default' };
+
       const themeSelectedEl = document.getElementById('theme-selected');
       const themeOptionsEl = document.getElementById('theme-options');
       if (themeSelectedEl && themeOptionsEl) {
-        themeSelectedEl.querySelector('span').textContent = themeMap[selectedTheme] || 'Dark Mode';
+        const selected_option = themeOptionsEl.querySelector(`[data-value="${selectedTheme}"]`);
+        set_dropdown_label(themeSelectedEl.querySelector('span'), selected_option);
         const opts = themeOptionsEl.querySelectorAll('.dropdown-option');
         opts.forEach(o => {
           o.classList.remove('active');
@@ -3847,7 +4120,7 @@ function showSetupScreen(pendingCredentials) {
 
       // Now create the account with preferences
       continueBtn.disabled = true;
-      continueBtn.textContent = 'Creating Account...';
+      continueBtn.textContent = window.i18n.t('auth.creatingAccount');
       try {
         await window.api.register(pendingCredentials.username, pendingCredentials.email, pendingCredentials.password, {
           theme: selectedTheme,
@@ -3862,6 +4135,7 @@ function showSetupScreen(pendingCredentials) {
           setupScreen.style.opacity = '1';
           
           await store.load();
+          window.api.connectSocket();
           renderBoards();
           renderActiveBoard();
           updateSidebarProfile();
@@ -3869,7 +4143,7 @@ function showSetupScreen(pendingCredentials) {
           notify(window.i18n ? window.i18n.t('notify.accountCreated') : 'Account created successfully', 'success');
         }, 500);
       } catch (err) {
-        notify(err.message, 'error');
+        notify(get_error_text(err, 'serverError.Server error'), 'error');
         continueBtn.disabled = false;
         continueBtn.textContent = window.i18n ? window.i18n.t('setup.getStarted') : 'Get Started';
       }
@@ -3890,7 +4164,10 @@ const logoutBtn = profilePopup.querySelector('.context-menu-danger');
 if (logoutBtn) {
   logoutBtn.onclick = () => {
     window.api.setToken(null);
-    store.data = { boards: [], folders: [], activeBoardId: null };
+    window.api.disconnectSocket();
+    store.reset();
+    settings_password_reset.reset();
+    close_reset_form();
     renderBoards();
     renderActiveBoard();
 
@@ -3912,9 +4189,17 @@ if (logoutBtn) {
     }
 
     authScreen.classList.remove('hidden');
-    notify('Logged out', 'info');
+    notify(window.i18n.t('notify.loggedOut'), 'info');
   };
 }
+
+window.addEventListener('session_ended', () => {
+  store.reset();
+  settings_password_reset.reset();
+  close_reset_form();
+  renderBoards();
+  renderActiveBoard();
+});
 
 // Init
 init();
@@ -4067,9 +4352,9 @@ contextMenu.querySelectorAll('.context-menu-item').forEach(item => {
                 if (store.data.activeBoardId === board.id) store.data.activeBoardId = null;
                 renderBoards();
                 renderActiveBoard();
-                notify('Left shared board', 'success');
+                notify(window.i18n.t('notify.leftBoard'), 'success');
               }).catch(err => {
-                notify('Failed to leave board', 'error');
+                notify(window.i18n.t('notify.leaveFailed'), 'error');
                 if (boardEl) {
                   boardEl.style.opacity = '1';
                   boardEl.style.transform = '';
@@ -4079,8 +4364,8 @@ contextMenu.querySelectorAll('.context-menu-item').forEach(item => {
               store.deleteBoard(board.id);
               renderBoards();
               renderActiveBoard();
-              notify('Board deleted', 'warning', 5000, { 
-              text: 'Undo', 
+              notify(window.i18n.t('notify.boardDeleted'), 'warning', 5000, { 
+              text: window.i18n.t('notify.undo'), 
               onClick: () => { 
                 store.restoreSnapshot(snap); 
                 renderBoards();
@@ -4180,10 +4465,10 @@ window.openManageCollaboratorsModal = async (boardId) => {
   // --- Helper: create a user row ---
   function createUserRow(user, actions) {
     const item = document.createElement('div');
-    item.style.cssText = 'display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06);';
+    item.style.cssText = 'display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:8px; background:rgba(var(--overlay-rgb), 0.03); border:1px solid rgba(var(--overlay-rgb), 0.06);';
 
     const avatarEl = document.createElement('div');
-    avatarEl.style.cssText = 'width:36px; height:36px; border-radius:8px; background:rgba(255,255,255,0.08); display:flex; align-items:center; justify-content:center; font-weight:600; font-size:14px; color:var(--text-muted); flex-shrink:0; background-size:cover; background-position:center;';
+    avatarEl.style.cssText = 'width:36px; height:36px; border-radius:8px; background:rgba(var(--overlay-rgb), 0.08); display:flex; align-items:center; justify-content:center; font-weight:600; font-size:14px; color:var(--text-muted); flex-shrink:0; background-size:cover; background-position:center;';
     if (user.avatar) {
       avatarEl.style.backgroundImage = `url(${user.avatar})`;
     } else {
@@ -4193,8 +4478,8 @@ window.openManageCollaboratorsModal = async (boardId) => {
     const infoEl = document.createElement('div');
     infoEl.style.cssText = 'flex:1; min-width:0;';
     infoEl.innerHTML = `
-      <div style="font-weight:600; font-size:13px; color:var(--text-main); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${user.username}</div>
-      <div style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${user.email}</div>
+      <div style="font-weight:600; font-size:13px; color:var(--text-main); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escape_html(user.username)}</div>
+      <div style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escape_html(user.email)}</div>
     `;
 
     const actionsEl = document.createElement('div');
@@ -4251,7 +4536,7 @@ window.openManageCollaboratorsModal = async (boardId) => {
       bannedList.innerHTML = '';
 
       data.bannedUsers.forEach(user => {
-        const unbanBtn = createIconBtn(unbanSvg, 'var(--primary-color)', 'Unban');
+        const unbanBtn = createIconBtn(unbanSvg, 'var(--primary-color)', window.i18n.t('collab.unban'));
         unbanBtn.addEventListener('click', async () => {
           unbanBtn.disabled = true;
           unbanBtn.innerHTML = spinnerHTML('var(--primary-color)');
@@ -4263,9 +4548,9 @@ window.openManageCollaboratorsModal = async (boardId) => {
                 bannedSection.classList.add('hidden');
               }
             });
-            notify(`${user.username} unbanned`, 'success');
+            notify(window.i18n.t('collab.unbanned', { name: user.username }), 'success');
           } catch (err) {
-            notify(err.message || 'Failed to unban', 'error');
+            notify(get_error_text(err, 'serverError.Server error'), 'error');
             unbanBtn.disabled = false;
             unbanBtn.innerHTML = unbanSvg;
           }
@@ -4283,14 +4568,15 @@ window.openManageCollaboratorsModal = async (boardId) => {
   // --- Load Collaborators ---
   try {
     const data = await window.api.getCollaborators(boardId);
+    const guests = (data.collaborators || []).filter(collab => !collab.isOwner);
     collabList.innerHTML = '';
 
-    if (!data.collaborators || data.collaborators.length === 0) {
-      collabList.innerHTML = '<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:15px 0;">No collaborators yet.</p>';
+    if (guests.length === 0) {
+      collabList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:15px 0;">${window.i18n.t('collab.empty')}</p>`;
     } else {
-      data.collaborators.forEach(collab => {
+      guests.forEach(collab => {
         // Kick button
-        const kickBtn = createIconBtn(kickSvg, 'var(--danger-color)', 'Remove');
+        const kickBtn = createIconBtn(kickSvg, 'var(--danger-color)', window.i18n.t('collab.remove'));
         kickBtn.addEventListener('click', async () => {
           kickBtn.disabled = true;
           kickBtn.innerHTML = spinnerHTML('var(--danger-color)');
@@ -4299,20 +4585,20 @@ window.openManageCollaboratorsModal = async (boardId) => {
             const row = kickBtn.closest('div').parentElement;
             animateRemove(row, () => {
               if (collabList.querySelectorAll('div').length === 0) {
-                collabList.innerHTML = '<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:15px 0;">No collaborators yet.</p>';
+                collabList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:15px 0;">${window.i18n.t('collab.empty')}</p>`;
                 store.load().then(() => { renderBoards(); renderActiveBoard(); });
               }
             });
-            notify(`${collab.username} removed from board`, 'success');
+            notify(window.i18n.t('collab.removed', { name: collab.username }), 'success');
           } catch (err) {
-            notify(err.message || 'Failed to remove collaborator', 'error');
+            notify(get_error_text(err, 'serverError.Server error'), 'error');
             kickBtn.disabled = false;
             kickBtn.innerHTML = kickSvg;
           }
         });
 
         // Ban button
-        const banBtn = createIconBtn(banSvg, 'var(--warning-color)', 'Ban');
+        const banBtn = createIconBtn(banSvg, 'var(--warning-color)', window.i18n.t('collab.ban'));
         banBtn.addEventListener('click', async () => {
           banBtn.disabled = true;
           banBtn.innerHTML = spinnerHTML('var(--warning-color)');
@@ -4321,15 +4607,15 @@ window.openManageCollaboratorsModal = async (boardId) => {
             const row = banBtn.closest('div').parentElement;
             animateRemove(row, () => {
               if (collabList.querySelectorAll('div').length === 0) {
-                collabList.innerHTML = '<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:15px 0;">No collaborators yet.</p>';
+                collabList.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px; padding:15px 0;">${window.i18n.t('collab.empty')}</p>`;
                 store.load().then(() => { renderBoards(); renderActiveBoard(); });
               }
               // Reload banned section
               loadBannedUsers();
             });
-            notify(`${collab.username} banned from board`, 'success');
+            notify(window.i18n.t('collab.banned', { name: collab.username }), 'success');
           } catch (err) {
-            notify(err.message || 'Failed to ban collaborator', 'error');
+            notify(get_error_text(err, 'serverError.Server error'), 'error');
             banBtn.disabled = false;
             banBtn.innerHTML = banSvg;
           }
@@ -4344,7 +4630,7 @@ window.openManageCollaboratorsModal = async (boardId) => {
     // Load banned users section
     await loadBannedUsers();
   } catch (err) {
-    collabList.innerHTML = '<p style="text-align:center; color:var(--danger-color); font-size:13px; padding:15px 0;">Failed to load collaborators.</p>';
+    collabList.innerHTML = `<p style="text-align:center; color:var(--danger-color); font-size:13px; padding:15px 0;">${window.i18n.t('collab.loadFailed')}</p>`;
     console.error(err);
   }
 };
@@ -4401,7 +4687,7 @@ window.openInviteModal = (boardId, forceNew = false) => {
         
         if (distance < 0) {
           clearInterval(inviteTimerInterval);
-          if (inviteTimerDisplay) inviteTimerDisplay.textContent = 'Expired';
+          if (inviteTimerDisplay) inviteTimerDisplay.textContent = window.i18n.t('invite.expired');
           if (inviteCodeDisplay) inviteCodeDisplay.style.opacity = '0.5';
           return;
         }
@@ -4420,7 +4706,7 @@ window.openInviteModal = (boardId, forceNew = false) => {
       inviteTimerInterval = setInterval(updateTimer, 1000);
     }
   }).catch(err => {
-    notify(err.message || 'Failed to generate invite', 'error');
+    notify(get_error_text(err, 'serverError.Server error'), 'error');
     if (inviteOverlay) inviteOverlay.classList.add('hidden');
   });
 };
@@ -4442,7 +4728,7 @@ if (inviteCopyBtn) {
       
       const setSuccessState = () => {
         inviteCopyBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--success-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-        notify('Code copied to clipboard!', 'success');
+        notify(window.i18n.t('invite.copied'), 'success');
         setTimeout(() => {
           inviteCopyBtn.innerHTML = originalHTML;
         }, 2000);
@@ -4477,10 +4763,10 @@ function fallbackCopyTextToClipboard(text, successCallback) {
     if (successful) {
       successCallback();
     } else {
-      notify('Failed to copy code', 'error');
+      notify(window.i18n.t('invite.copyFailed'), 'error');
     }
   } catch (err) {
-    notify('Failed to copy code', 'error');
+    notify(window.i18n.t('invite.copyFailed'), 'error');
   }
 
   document.body.removeChild(textArea);
@@ -4523,7 +4809,7 @@ if (aboutBtn && aboutOverlay && aboutCloseBtn) {
       }
 
       document.getElementById('about-app-name').textContent = data.app_version_name || 'Unknown App';
-      document.getElementById('about-app-version').textContent = `Version ${appVersion}`;
+      document.getElementById('about-app-version').textContent = window.i18n.t('about.version', { version: appVersion });
       document.getElementById('about-app-desc').textContent = data.app_description || '';
     } catch (err) {
       console.error('Error fetching about info:', err);
@@ -4532,8 +4818,8 @@ if (aboutBtn && aboutOverlay && aboutCloseBtn) {
         appVersion = await window.electronAPI.getVersion().catch(() => '1.0.0');
       }
       document.getElementById('about-app-name').textContent = 'CanbanApp';
-      document.getElementById('about-app-version').textContent = `Version ${appVersion}`;
-      document.getElementById('about-app-desc').textContent = 'Task Management Tool';
+      document.getElementById('about-app-version').textContent = window.i18n.t('about.version', { version: appVersion });
+      document.getElementById('about-app-desc').textContent = window.i18n.t('about.description');
     }
   };
 
@@ -4555,6 +4841,43 @@ if (aboutBtn && aboutOverlay && aboutCloseBtn) {
   });
 }
 
+const legal_overlay = document.getElementById('legal-overlay');
+const legal_title = document.getElementById('legal-title');
+const legal_body = document.getElementById('legal-body');
+const legal_close_btn = document.getElementById('legal-close-btn');
+let legal_opener = null;
+
+function open_legal_document(document_name, opener) {
+  legal_opener = opener;
+  legal_title.dataset.i18n = `legal.${document_name}.title`;
+  legal_body.dataset.i18n = `legal.${document_name}.body`;
+  window.i18n.updateDOM(legal_overlay);
+  legal_overlay.classList.remove('hidden');
+  legal_body.scrollTop = 0;
+  legal_body.focus();
+}
+
+function close_legal_document() {
+  legal_overlay.classList.add('hidden');
+  if (legal_opener) legal_opener.focus();
+  legal_opener = null;
+}
+
+document.addEventListener('click', (e) => {
+  const opener = e.target.closest('[data-legal]');
+  if (!opener) return;
+  e.preventDefault();
+  open_legal_document(opener.dataset.legal, opener);
+});
+
+legal_close_btn.addEventListener('click', close_legal_document);
+legal_overlay.addEventListener('click', (e) => {
+  if (e.target === legal_overlay) close_legal_document();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !legal_overlay.classList.contains('hidden')) close_legal_document();
+});
+
 // --- CHECK FOR UPDATES BUTTON ---
 const updateBtn = document.getElementById('update-btn');
 
@@ -4573,7 +4896,7 @@ function show_update_progress_toast() {
 
   const title_wrapper = document.createElement('div');
   title_wrapper.className = 'notify-progress-title';
-  title_wrapper.innerHTML = `${NOTIFY_ICONS.info || ''}<span class="notify-progress-label">Downloading update...</span>`;
+  title_wrapper.innerHTML = `${NOTIFY_ICONS.info || ''}<span class="notify-progress-label">${window.i18n.t('update.downloading')}</span>`;
 
   const percent_badge = document.createElement('span');
   percent_badge.className = 'notify-progress-percent';
@@ -4617,7 +4940,7 @@ function update_download_progress(percent) {
   const text_el = active_update_toast.querySelector('.notify-progress-label');
   if (bar) bar.style.width = `${rounded_percent}%`;
   if (label) label.textContent = `${rounded_percent}%`;
-  if (text_el) text_el.textContent = `Downloading update... ${rounded_percent}%`;
+  if (text_el) text_el.textContent = window.i18n.t('update.downloading');
 }
 
 function finish_download_toast() {
@@ -4631,7 +4954,7 @@ function finish_download_toast() {
   const text_el = active_update_toast.querySelector('.notify-progress-label');
   if (bar) bar.style.width = '100%';
   if (label) label.textContent = '100%';
-  if (text_el) text_el.textContent = 'Update downloaded!';
+  if (text_el) text_el.textContent = window.i18n.t('update.downloaded');
 
   const toast_to_remove = active_update_toast;
   active_update_toast = null;
@@ -4651,8 +4974,8 @@ function fail_download_toast(err_msg) {
   active_update_toast.classList.add('notify-error');
   const label = active_update_toast.querySelector('.notify-progress-percent');
   const text_el = active_update_toast.querySelector('.notify-progress-label');
-  if (label) label.textContent = 'Failed';
-  if (text_el) text_el.textContent = `Download failed: ${err_msg || 'Error'}`;
+  if (label) label.textContent = window.i18n.t('update.failed');
+  if (text_el) text_el.textContent = `${window.i18n.t('update.downloadFailed')} ${err_msg || ''}`;
 
   const toast_to_remove = active_update_toast;
   active_update_toast = null;
@@ -4678,12 +5001,12 @@ if (window.electronAPI) {
     downloaded_listener(() => {
       finish_download_toast();
       openConfirmModal(
-        'Update Ready',
-        'A new version of Sydex has been downloaded. Relaunch the app to apply the update?',
+        window.i18n.t('update.readyTitle'),
+        window.i18n.t('update.readyMessage'),
         () => { window.electronAPI.installUpdate(); },
         null, null,
-        'Relaunch Now',
-        'Later'
+        window.i18n.t('confirm.restartNow'),
+        window.i18n.t('confirm.later')
       );
     });
   }
@@ -4691,9 +5014,10 @@ if (window.electronAPI) {
   const error_listener = window.electronAPI.on_update_error || window.electronAPI.onUpdateError;
   if (error_listener) {
     error_listener((err_msg) => {
-      fail_download_toast(err_msg);
-      if (!active_update_toast) {
-        notify(`Update error: ${err_msg}`, 'error');
+      if (active_update_toast && document.body.contains(active_update_toast)) {
+        fail_download_toast(err_msg);
+      } else {
+        notify(`${window.i18n.t('update.downloadFailed')} ${err_msg || ''}`, 'error');
       }
     });
   }
@@ -4707,28 +5031,35 @@ if (updateBtn) {
     }
     
     if (window.electronAPI && window.electronAPI.checkForUpdates) {
-      notify('Checking for updates...', 'info');
+      notify(window.i18n.t('update.checking'), 'info');
       try {
         const result = await window.electronAPI.checkForUpdates();
         if (result.available) {
           show_update_progress_toast();
           window.electronAPI.downloadUpdate();
         } else if (result.error && result.error !== 'App is not packaged') {
-          notify(`Update Check Failed: ${result.error}`, 'error');
+          notify(`${window.i18n.t('update.checkFailed')} ${result.error}`, 'error');
         } else if (result.error === 'App is not packaged') {
-          notify('Auto-update is disabled in development.', 'info');
+          notify(window.i18n.t('update.disabledInDevelopment'), 'info');
         } else {
-          notify('You are running the latest version.', 'info');
+          notify(window.i18n.t('update.latest'), 'info');
         }
       } catch (err) {
         console.error('Update check error:', err);
-        notify('Could not check for updates.', 'error');
+        notify(window.i18n.t('update.checkFailed'), 'error');
       }
     } else {
-      notify('Updater module not available.', 'error');
+      notify(window.i18n.t('update.checkFailed'), 'error');
     }
   });
 }
+
+window.addEventListener('languageChanged', () => {
+  if (!window.api.token) return;
+  updateHomeGreeting();
+  renderSearchFilters();
+  render_synced_view();
+});
 
 // Board Search Logic
 if (boardSearchInput) {

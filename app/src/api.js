@@ -6,6 +6,9 @@ class ApiService {
     this.token = localStorage.getItem('sydex_token');
     this.socket = null;
     this._onBoardUpdatedCallback = null;
+    this._socket_token = null;
+    this._replaced_token = null;
+    this._password_change = Promise.resolve();
   }
 
   connectSocket() {
@@ -13,18 +16,33 @@ class ApiService {
     if (!this.token) return;
 
     this.socket = io(WS_URL, {
-      auth: { token: this.token },
+      auth: (send_auth) => {
+        this._socket_token = this.token;
+        send_auth({ token: this.token });
+      },
       transports: ['websocket', 'polling']
     });
 
     this.socket.on('connect', () => {
       console.log('WebSocket connected');
+      if (this._onBoardUpdatedCallback) {
+        this._onBoardUpdatedCallback({});
+      }
     });
 
     this.socket.on('board-updated', (data) => {
       console.log('Board updated by:', data.updatedBy);
       if (this._onBoardUpdatedCallback) {
         this._onBoardUpdatedCallback(data);
+      }
+    });
+
+    this.socket.on('session-ended', async () => {
+      await this._password_change;
+      if (this._socket_token === this.token) {
+        this._handleSessionExpired();
+      } else {
+        this._reconnect_socket();
       }
     });
 
@@ -40,12 +58,18 @@ class ApiService {
     }
   }
 
+  _reconnect_socket() {
+    this.disconnectSocket();
+    this.connectSocket();
+  }
+
   onBoardUpdated(callback) {
     this._onBoardUpdatedCallback = callback;
   }
 
   setToken(token, user) {
     this.token = token;
+    this._replaced_token = null;
     if (token) {
       localStorage.setItem('sydex_token', token);
       if (user) localStorage.setItem('sydex_user', JSON.stringify(user));
@@ -55,10 +79,20 @@ class ApiService {
     }
   }
 
+  _replace_token(new_token) {
+    const old_token = this.token;
+    this.setToken(new_token);
+    this._replaced_token = old_token;
+    if (this.socket && !this.socket.connected) this._reconnect_socket();
+  }
+
   getHeaders() {
     const headers = { 'Content-Type': 'application/json' };
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
+    }
+    if (this.socket && this.socket.id) {
+      headers['X-Socket-Id'] = this.socket.id;
     }
     return headers;
   }
@@ -66,7 +100,13 @@ class ApiService {
   async _fetch(url, options = {}) {
     const res = await fetch(url, options);
     if (res.status === 401) {
-      this._handleSessionExpired();
+      await this._password_change;
+      const sent_authorization = options.headers && options.headers.Authorization;
+      if (this._replaced_token && sent_authorization === `Bearer ${this._replaced_token}`) {
+        return this._fetch(url, { ...options, headers: this.getHeaders() });
+      }
+      const is_from_old_session = this.token && sent_authorization !== `Bearer ${this.token}`;
+      if (!is_from_old_session) this._handleSessionExpired();
       throw new Error('Session expired. Please log in again.');
     }
     return res;
@@ -86,9 +126,10 @@ class ApiService {
     if (boardView) boardView.classList.add('hidden');
     const homeView = document.getElementById('home-view');
     if (homeView) homeView.classList.add('hidden');
+    window.dispatchEvent(new Event('session_ended'));
 
     if (typeof notify === 'function') {
-      notify('Your session has expired. Please log in again.', 'warning', 6000);
+      notify(window.i18n.t('serverError.Session expired. Please log in again.'), 'warning', 6000);
     }
 
     setTimeout(() => { this._sessionExpiredHandled = false; }, 3000);
@@ -101,7 +142,11 @@ class ApiService {
       body: JSON.stringify({ email, password })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Login failed');
+    if (!res.ok) {
+      const error = new Error(data.message || 'Login failed');
+      error.retry_minutes = data.retry_minutes;
+      throw error;
+    }
     this.setToken(data.token, data.user);
     return data;
   }
@@ -129,15 +174,33 @@ class ApiService {
     return data;
   }
 
-  async changePassword(currentPassword, newPassword) {
-    const res = await this._fetch(`${BASE_URL}/auth/password`, {
-      method: 'PUT',
+  async _post_password_reset(action, body) {
+    const res = await fetch(`${BASE_URL}/auth/password-reset/${action}`, {
+      method: 'POST',
       headers: this.getHeaders(),
-      body: JSON.stringify({ currentPassword, newPassword })
+      body: JSON.stringify(body)
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Failed to change password');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(data.message || 'Password reset failed');
+      error.error_code = data.error_code || 'server_error';
+      throw error;
+    }
     return data;
+  }
+
+  request_password_reset(email, language) {
+    return this._post_password_reset('request', { email, language });
+  }
+
+  confirm_password_reset(email, code, new_password) {
+    const signed_in_token = this.token;
+    const request = this._post_password_reset('confirm', { email, code, new_password }).then(data => {
+      if (signed_in_token && data.token && this.token === signed_in_token) this._replace_token(data.token);
+      return data;
+    });
+    this._password_change = request.catch(() => {});
+    return request;
   }
 
   async getPermissions() {

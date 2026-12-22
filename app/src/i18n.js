@@ -30,7 +30,7 @@ class I18nManager {
     
     // Simple template replacement if params are provided
     for (const [k, v] of Object.entries(params)) {
-      str = str.replace(new RegExp(`{${k}}`, 'g'), v);
+      str = str.replace(new RegExp(`{${k}}`, 'g'), () => v);
     }
     
     return str;
@@ -59,6 +59,10 @@ class I18nManager {
       if (key) {
         el.setAttribute('data-tooltip', this.t(key));
       }
+    });
+
+    root.querySelectorAll('[data-i18n-title]').forEach(el => {
+      el.setAttribute('title', this.t(el.getAttribute('data-i18n-title')));
     });
   }
 }
