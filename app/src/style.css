@@ -639,8 +639,11 @@ textarea,
 
 .board-item.drop-target {
   background: rgba(var(--overlay-rgb), 0.08);
-  box-shadow: inset 0 0 0 1px rgba(var(--overlay-rgb), 0.15);
-  border-radius: var(--radius-sm);
+  box-shadow: inset 0 2px 0 var(--primary-color);
+}
+
+.board-item.drop-target.drop-after {
+  box-shadow: inset 0 -2px 0 var(--primary-color);
 }
 
 /* Sidebar Resizer */

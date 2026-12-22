@@ -283,6 +283,8 @@ window.locales.tr = {
   "notify.joinedBoard": "Tabloya katıldınız!",
   "notify.leftBoard": "Tablodan ayrıldınız",
   "notify.leaveFailed": "Tablodan ayrılınamadı",
+  "notify.loadFailed": "Tablolarınız yüklenemedi. Bağlantınızı kontrol edin.",
+  "notify.saveFailed": "Değişiklikleriniz kaydedilemedi. Bağlantınızı kontrol edin.",
   "notify.startupLocationUpdated": "Başlangıç konumu güncellendi",
   "notify.closeBehaviorUpdated": "Kapatma davranışı güncellendi",
   "notify.settingFailed": "Ayar kaydedilemedi",

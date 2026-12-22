@@ -359,8 +359,12 @@ function renderSearchFilters() {
   }
 }
 
+function normalize_search_text(text) {
+  return text.toLocaleLowerCase('tr').replace(/ı/g, 'i');
+}
+
 function applyBoardSearchAndFilter() {
-  const query = boardSearchInput ? boardSearchInput.value.toLowerCase().trim() : '';
+  const query = boardSearchInput ? normalize_search_text(boardSearchInput.value).trim() : '';
   const tasks = document.querySelectorAll('.task-card:not(.inline-new-task)');
   
   tasks.forEach(taskEl => {
@@ -378,7 +382,7 @@ function applyBoardSearchAndFilter() {
     
     if (!task) return;
 
-    const textMatches = task.text.toLowerCase().includes(query);
+    const textMatches = normalize_search_text(task.text).includes(query);
     const taskPriority = task.priority || 'none';
     const priorityMatches = (currentPriorityFilter === 'all') || (taskPriority === currentPriorityFilter);
     const taskAssignee = task.assignedTo || 'none';
@@ -1232,6 +1236,15 @@ function renderBoards() {
 
 let draggedBoardId = null;
 
+function clear_board_drop_targets() {
+  document.querySelectorAll('.board-item.drop-target').forEach(item => item.classList.remove('drop-target', 'drop-after'));
+}
+
+function is_pointer_in_lower_half(e, element) {
+  const area = element.getBoundingClientRect();
+  return e.clientY > area.top + area.height / 2;
+}
+
 function createBoardItem(board, isNested) {
   const li = document.createElement('li');
   li.className = `board-item ${board.id === store.data.activeBoardId ? 'active' : ''}`;
@@ -1254,7 +1267,7 @@ function createBoardItem(board, isNested) {
   li.addEventListener('dragend', () => {
     draggedBoardId = null;
     li.style.opacity = '1';
-    boardList.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
+    clear_board_drop_targets();
     // Hide drop box
     const dropBox = boardList.querySelector('.uncategorized-drop-box');
     if (dropBox) { dropBox.style.visibility = 'hidden'; dropBox.style.maxHeight = '0'; dropBox.style.padding = '0 12px'; dropBox.style.marginTop = '0'; dropBox.style.marginBottom = '0'; dropBox.classList.remove('drop-box-active'); }
@@ -1264,18 +1277,19 @@ function createBoardItem(board, isNested) {
     e.preventDefault();
     if (!draggedBoardId || draggedBoardId === board.id) return;
     // Clear others
-    boardList.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
+    clear_board_drop_targets();
     li.classList.add('drop-target');
+    li.classList.toggle('drop-after', is_pointer_in_lower_half(e, li));
   });
 
   li.addEventListener('dragleave', () => {
-    li.classList.remove('drop-target');
+    li.classList.remove('drop-target', 'drop-after');
   });
 
   li.addEventListener('drop', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    boardList.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
+    clear_board_drop_targets();
     if (!draggedBoardId || draggedBoardId === board.id) return;
     const draggedBoard = store.getBoards().find(b => b.id === draggedBoardId);
     if (!draggedBoard) return;
@@ -1285,7 +1299,7 @@ function createBoardItem(board, isNested) {
       store.moveBoardToFolder(draggedBoardId, board.folderId);
     }
     // Then reorder next to the target
-    store.reorderBoard(draggedBoardId, board.id);
+    store.reorderBoard(draggedBoardId, board.id, is_pointer_in_lower_half(e, li));
     renderBoards();
   });
 
@@ -1500,6 +1514,7 @@ columnsContainer.addEventListener('drop', (e) => {
 });
 
 function createColumnElement(column) {
+  const board_id = store.data.activeBoardId;
   const div = document.createElement('div');
   div.className = 'column';
   div.dataset.id = column.id;
@@ -1559,13 +1574,15 @@ function createColumnElement(column) {
       const newName = input.value.trim();
       if (newName && newName !== column.name) {
         const oldName = column.name;
-        store.renameColumn(column.id, newName);
+        store.renameColumn(column.id, newName, board_id);
         title.textContent = newName;
         notify(window.i18n.t('notify.categoryRenamed'), 'info', 4000, {
           text: window.i18n.t('notify.undo'),
           onClick: () => {
-            store.renameColumn(column.id, oldName);
+            store.renameColumn(column.id, oldName, board_id);
             title.textContent = oldName;
+            window._pendingSync = true;
+            flush_pending_sync();
           }
         });
       }
@@ -2333,11 +2350,12 @@ function startEditTask(div, task, columnId) {
 
 function handleDragOver(e) {
   e.preventDefault();
+  if (!draggedTask) return;
   const taskList = e.currentTarget;
   taskList.style.background = 'rgba(var(--overlay-rgb), 0.05)';
 
   const afterElement = getDragAfterElement(taskList, e.clientY);
-  const draggable = document.querySelector('.dragging');
+  const draggable = document.querySelector('.task-card.dragging');
   if (draggable) {
     if (afterElement == null) {
       if (taskList.lastElementChild !== draggable) {
@@ -3147,6 +3165,7 @@ if (permTelemetryToggle) {
 }
 
 function createInlineColumn() {
+  const board_id = store.data.activeBoardId;
   const existing = columnsContainer.querySelector('.inline-new-column');
   if (existing) existing.remove();
 
@@ -3204,7 +3223,11 @@ function createInlineColumn() {
       div.style.transform = 'scale(0.95)';
       setTimeout(() => {
         div.remove();
-        store.addColumn(text);
+        store.addColumn(text, board_id);
+        if (store.data.activeBoardId !== board_id) {
+          flush_pending_sync();
+          return;
+        }
         
         // Animate empty state out before re-rendering
         const emptyState = boardView.querySelector('.board-empty-state');
@@ -4468,6 +4491,16 @@ let ctxDeleteConfirmState = false;
 let ctxDeleteTimer = null;
 let contextBoardId = null;
 
+const LEAVE_ITEM_HTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg> <span data-i18n="context.leaveBoard"></span>';
+
+function reset_delete_item(is_shared) {
+  ctxDeleteConfirmState = false;
+  deleteItem.innerHTML = is_shared ? LEAVE_ITEM_HTML : originalDeleteHTML;
+  deleteItem.style.color = '';
+  deleteItem.style.background = '';
+  window.i18n.updateDOM(deleteItem);
+}
+
 function showContextMenu(x, y, board) {
   contextBoardId = board.id;
 
@@ -4497,14 +4530,7 @@ function showContextMenu(x, y, board) {
   
   // Reset delete button state
   clearTimeout(ctxDeleteTimer);
-  ctxDeleteConfirmState = false;
-  if (board.isShared) {
-    deleteItem.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg> ${window.i18n ? window.i18n.t('context.leaveBoard') : 'Leave Board'}`;
-  } else {
-    deleteItem.innerHTML = originalDeleteHTML;
-  }
-  deleteItem.style.color = '';
-  deleteItem.style.background = '';
+  reset_delete_item(board.isShared);
 
   contextMenu.classList.remove('hidden');
 
@@ -4582,10 +4608,7 @@ contextMenu.querySelectorAll('.context-menu-item').forEach(item => {
           item.style.background = 'var(--danger-color)';
           
           ctxDeleteTimer = setTimeout(() => {
-            ctxDeleteConfirmState = false;
-            item.innerHTML = originalDeleteHTML;
-            item.style.color = '';
-            item.style.background = '';
+            reset_delete_item(board.isShared);
           }, 3000);
           return; // Skip hiding the menu so user can click again
         } else {

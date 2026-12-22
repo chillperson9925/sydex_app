@@ -283,6 +283,8 @@ window.locales.en = {
   "notify.joinedBoard": "Successfully joined board!",
   "notify.leftBoard": "Left shared board",
   "notify.leaveFailed": "Failed to leave board",
+  "notify.loadFailed": "Couldn't load your boards. Check your connection.",
+  "notify.saveFailed": "Couldn't save your changes. Check your connection.",
   "notify.startupLocationUpdated": "Startup location updated",
   "notify.closeBehaviorUpdated": "Close behavior updated",
   "notify.settingFailed": "Couldn't save the setting",

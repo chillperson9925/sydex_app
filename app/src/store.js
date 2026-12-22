@@ -175,7 +175,7 @@ class Store {
       } catch (err) {
         console.error("Failed to load cloud data", err);
         if (typeof notify === 'function') {
-          notify('Failed to load your boards. Please check your connection.', 'error', 5000);
+          notify(window.i18n.t('notify.loadFailed'), 'error', 5000);
         }
         this.data = { boards: [], folders: [], activeBoardId: null };
       }
@@ -214,7 +214,7 @@ class Store {
       } catch (err) {
         console.error("Failed to save cloud data", err);
         if (typeof notify === 'function') {
-          notify('Failed to save changes. Your data may not be synced.', 'error', 5000);
+          notify(window.i18n.t('notify.saveFailed'), 'error', 5000);
         }
       }
     }
@@ -224,6 +224,10 @@ class Store {
   
   getActiveBoard() { 
     return this.data.boards.find(b => b.id === this.data.activeBoardId) || null; 
+  }
+
+  get_board(id) {
+    return this.data.boards.find(board => board.id === id) || null;
   }
 
   addBoard(name, folderId = null) {
@@ -306,14 +310,14 @@ class Store {
     }
   }
 
-  reorderBoard(draggedId, targetId) {
+  reorderBoard(draggedId, targetId, is_after_target = false) {
     const boards = this.data.boards;
     const draggedIdx = boards.findIndex(b => b.id === draggedId);
     const targetIdx = boards.findIndex(b => b.id === targetId);
     if (draggedIdx === -1 || targetIdx === -1 || draggedIdx === targetIdx) return;
     const [dragged] = boards.splice(draggedIdx, 1);
     const newTargetIdx = boards.findIndex(b => b.id === targetId);
-    boards.splice(newTargetIdx, 0, dragged);
+    boards.splice(is_after_target ? newTargetIdx + 1 : newTargetIdx, 0, dragged);
     this.save();
   }
 
@@ -335,8 +339,8 @@ class Store {
     }
   }
 
-  addColumn(name) {
-    const board = this.getActiveBoard();
+  addColumn(name, board_id = this.data.activeBoardId) {
+    const board = this.get_board(board_id);
     if (board) {
       const newCol = { id: 'c' + Date.now().toString(), name, tasks: [] };
       board.columns.push(newCol);
@@ -353,8 +357,8 @@ class Store {
     }
   }
 
-  renameColumn(colId, newName) {
-    const board = this.getActiveBoard();
+  renameColumn(colId, newName, board_id = this.data.activeBoardId) {
+    const board = this.get_board(board_id);
     if (board) {
       const col = board.columns.find(c => c.id === colId);
       if (col) {
