@@ -83,18 +83,17 @@
       <div class="sidebar-profile">
         <div class="profile-info">
           <input type="file" id="avatar-upload-input" accept="image/*" style="display: none;">
-          <div id="avatar-wrapper" class="avatar-wrapper tooltip-btn tooltip-top" data-i18n-tooltip="tooltip.changeAvatar" data-tooltip="Change Avatar"
-            style="position: relative; border-radius: 8px; overflow: hidden; cursor: pointer;">
-            <div class="profile-avatar" id="sidebar-avatar">U</div>
-            <div class="avatar-overlay"
-              style="position: absolute; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s;">
+          <button id="avatar-wrapper" class="avatar-wrapper tooltip-btn tooltip-top" data-i18n-tooltip="tooltip.changeAvatar" data-tooltip="Change profile photo"
+            data-i18n-label="tooltip.changeAvatar" aria-label="Change profile photo" aria-haspopup="dialog">
+            <span class="profile-avatar" id="sidebar-avatar">U</span>
+            <span class="avatar-overlay">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
                 <circle cx="12" cy="13" r="4"></circle>
               </svg>
-            </div>
-          </div>
+            </span>
+          </button>
           <span class="profile-name" id="sidebar-username">User</span>
         </div>
         <div style="display: flex; gap: 2px; align-items: center;">
@@ -765,39 +764,53 @@
 
   <!-- Crop Modal -->
   <div id="crop-overlay" class="modal-overlay hidden">
-    <div class="modal" style="width: 350px;">
-      <div class="modal-header">
-        <h3 class="modal-title" data-i18n="crop.title">Crop Profile Picture</h3>
-        <button id="crop-close-btn" class="icon-btn">
+    <div id="crop-modal" class="modal crop-modal" data-mode="current" role="dialog" aria-modal="true" aria-labelledby="crop-title" aria-describedby="crop-hint">
+      <div class="crop-header">
+        <h3 id="crop-title" class="modal-title" data-i18n="crop.title">Profile photo</h3>
+        <button id="crop-close-btn" class="icon-btn" data-i18n-label="modal.close" aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
-      <div class="modal-body" style="padding-top: 10px;">
-        <div class="crop-container" id="crop-container">
-          <img id="crop-image" src="" alt="Crop" draggable="false">
-          <div class="crop-mask"></div>
-        </div>
-        <div style="margin-top: 20px; display: flex; align-items: center; gap: 10px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            <line x1="8" y1="11" x2="14" y2="11"></line>
+      <p id="crop-hint" class="crop-hint" role="status" data-i18n="crop.choose_hint">Drag a photo here, paste one, or choose a file.</p>
+      <div class="crop-container" id="crop-container" tabindex="0" role="group" data-i18n-label="crop.area" aria-label="Photo position">
+        <img id="crop-image" alt="" draggable="false">
+        <div class="crop-mask" id="crop-mask"></div>
+        <button id="crop-current" class="crop-current" data-i18n-label="crop.choose" aria-label="Choose photo"></button>
+      </div>
+      <div class="crop-controls">
+        <button id="crop-zoom-out-btn" class="icon-btn" data-i18n-label="crop.zoom_out" aria-label="Zoom out">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
-          <input type="range" id="crop-zoom-slider" min="1" max="3" step="0.01" value="1" style="flex: 1;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            <line x1="8" y1="11" x2="14" y2="11"></line>
-            <line x1="11" y1="8" x2="11" y2="14"></line>
+        </button>
+        <input type="range" id="crop-zoom-slider" class="crop-zoom-slider" min="0" max="100" step="1" value="0" data-i18n-label="crop.zoom" aria-label="Zoom">
+        <button id="crop-zoom-in-btn" class="icon-btn" data-i18n-label="crop.zoom_in" aria-label="Zoom in">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
+        </button>
+        <button id="crop-rotate-btn" class="icon-btn crop-rotate-btn tooltip-btn tooltip-top" data-i18n-tooltip="crop.rotate" data-tooltip="Rotate 90°" data-i18n-label="crop.rotate" aria-label="Rotate 90°">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="crop-footer crop-footer-current">
+        <button id="crop-remove-btn" class="crop-remove-btn" data-i18n="crop.remove">Remove photo</button>
+        <button id="crop-choose-btn" class="primary-btn" data-i18n="crop.choose">Choose photo</button>
+      </div>
+      <div class="crop-footer crop-footer-editing">
+        <div class="crop-preview">
+          <span class="crop-preview-photo"><img id="crop-preview-image" alt="" draggable="false"></span>
+          <span id="crop-preview-name" class="profile-name"></span>
         </div>
-        <div style="display: flex; gap: 10px; margin-top: 20px;">
-          <button id="crop-cancel-btn" class="secondary-btn" style="flex: 1;" data-i18n="modal.cancel">Cancel</button>
-          <button id="crop-save-btn" class="primary-btn" style="flex: 1;" data-i18n="modal.save">Save</button>
-        </div>
+        <button id="crop-choose-another-btn" class="secondary-btn" data-i18n="crop.choose_another">Choose another</button>
+        <button id="crop-save-btn" class="primary-btn" data-i18n="modal.save">Save</button>
       </div>
     </div>
   </div>

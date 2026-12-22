@@ -430,154 +430,409 @@ function updateHomeGreeting(forceWelcomeBack = false) {
 }
 
 // Avatar Crop Logic
-const avatarInput = document.getElementById('avatar-upload-input');
-const sidebarAvatar = document.getElementById('sidebar-avatar');
-const avatarWrapper = document.getElementById('avatar-wrapper');
+const avatar_input = document.getElementById('avatar-upload-input');
+const sidebar_avatar = document.getElementById('sidebar-avatar');
+const avatar_wrapper = document.getElementById('avatar-wrapper');
+const app_container = document.querySelector('.app-container');
 
-const cropOverlay = document.getElementById('crop-overlay');
-const cropCloseBtn = document.getElementById('crop-close-btn');
-const cropCancelBtn = document.getElementById('crop-cancel-btn');
-const cropSaveBtn = document.getElementById('crop-save-btn');
-const cropImage = document.getElementById('crop-image');
-const cropContainer = document.getElementById('crop-container');
-const cropZoomSlider = document.getElementById('crop-zoom-slider');
+const crop_overlay = document.getElementById('crop-overlay');
+const crop_modal = document.getElementById('crop-modal');
+const crop_hint = document.getElementById('crop-hint');
+const crop_close_btn = document.getElementById('crop-close-btn');
+const crop_container = document.getElementById('crop-container');
+const crop_image = document.getElementById('crop-image');
+const crop_mask = document.getElementById('crop-mask');
+const crop_current = document.getElementById('crop-current');
+const crop_zoom_slider = document.getElementById('crop-zoom-slider');
+const crop_zoom_out_btn = document.getElementById('crop-zoom-out-btn');
+const crop_zoom_in_btn = document.getElementById('crop-zoom-in-btn');
+const crop_rotate_btn = document.getElementById('crop-rotate-btn');
+const crop_preview_image = document.getElementById('crop-preview-image');
+const crop_preview_name = document.getElementById('crop-preview-name');
+const crop_remove_btn = document.getElementById('crop-remove-btn');
+const crop_choose_btn = document.getElementById('crop-choose-btn');
+const crop_choose_another_btn = document.getElementById('crop-choose-another-btn');
+const crop_save_btn = document.getElementById('crop-save-btn');
 
-let cropState = {
-  scale: 1,
-  panX: 0,
-  panY: 0,
-  isDragging: false,
-  startX: 0,
-  startY: 0
+const CROP_FRAME_SIZE = 240;
+const CROP_PREVIEW_SIZE = 32;
+const CROP_EXPORT_SIZE = 300;
+const CROP_MAX_ZOOM = 4;
+const CROP_ZOOM_STEP = 1.25;
+const CROP_MOVE_STEP = 8;
+const CROP_OVERDRAG_RATIO = 0.3;
+const CROP_ARROW_DIRECTIONS = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1]
 };
 
-function updateCropTransform() {
-  if (!cropImage) return;
+let crop_state = { zoom: 1, min_scale: 1, angle: 0, pan_x: 0, pan_y: 0 };
+let crop_drag = null;
 
-  const maskRadius = 120;
-  const imgW = cropImage.naturalWidth * cropState.scale;
-  const imgH = cropImage.naturalHeight * cropState.scale;
-
-  const maxX = Math.max(0, (imgW / 2) - maskRadius);
-  const maxY = Math.max(0, (imgH / 2) - maskRadius);
-
-  if (cropState.panX > maxX) cropState.panX = maxX;
-  if (cropState.panX < -maxX) cropState.panX = -maxX;
-  if (cropState.panY > maxY) cropState.panY = maxY;
-  if (cropState.panY < -maxY) cropState.panY = -maxY;
-
-  cropImage.style.transform = `translate(calc(-50% + ${cropState.panX}px), calc(-50% + ${cropState.panY}px)) scale(${cropState.scale})`;
+function get_saved_user() {
+  try {
+    return JSON.parse(localStorage.getItem('sydex_user')) || {};
+  } catch (err) {
+    return {};
+  }
 }
 
-if (avatarWrapper && avatarInput && cropOverlay) {
-  avatarWrapper.addEventListener('click', () => {
-    avatarInput.click();
-  });
+function set_translated_text(element, translation_key) {
+  element.dataset.i18n = translation_key;
+  element.textContent = window.i18n.t(translation_key);
+}
 
-  avatarInput.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+function clamp_number(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function get_crop_limits() {
+  const scale = crop_state.min_scale * crop_state.zoom;
+  const is_sideways = crop_state.angle % 180 !== 0;
+  const width = (is_sideways ? crop_image.naturalHeight : crop_image.naturalWidth) * scale;
+  const height = (is_sideways ? crop_image.naturalWidth : crop_image.naturalHeight) * scale;
+  return {
+    x: Math.max(0, (width - CROP_FRAME_SIZE) / 2),
+    y: Math.max(0, (height - CROP_FRAME_SIZE) / 2)
+  };
+}
+
+function get_overdrag_position(position, limit) {
+  const allowed_position = clamp_number(position, -limit, limit);
+  return allowed_position + (position - allowed_position) * CROP_OVERDRAG_RATIO;
+}
+
+function render_crop({ is_settling = false } = {}) {
+  const limits = get_crop_limits();
+  const visible_x = get_overdrag_position(crop_state.pan_x, limits.x);
+  const visible_y = get_overdrag_position(crop_state.pan_y, limits.y);
+  const scale = crop_state.min_scale * crop_state.zoom;
+  const placement = `translate(${visible_x}px, ${visible_y}px) rotate(${crop_state.angle}deg) scale(${scale})`;
+  const zoom_percent = Math.log(crop_state.zoom) / Math.log(CROP_MAX_ZOOM) * 100;
+
+  crop_modal.classList.toggle('is-settling', is_settling);
+  crop_image.style.transform = `translate(-50%, -50%) ${placement}`;
+  crop_preview_image.style.transform = `translate(-50%, -50%) scale(${CROP_PREVIEW_SIZE / CROP_FRAME_SIZE}) ${placement}`;
+  crop_zoom_slider.value = zoom_percent;
+  crop_zoom_slider.style.setProperty('--zoom-percent', `${zoom_percent}%`);
+  crop_zoom_out_btn.disabled = crop_state.zoom <= 1;
+  crop_zoom_in_btn.disabled = crop_state.zoom >= CROP_MAX_ZOOM;
+}
+
+function move_crop(pan_x, pan_y, options) {
+  const limits = get_crop_limits();
+  crop_state.pan_x = clamp_number(pan_x, -limits.x, limits.x);
+  crop_state.pan_y = clamp_number(pan_y, -limits.y, limits.y);
+  render_crop(options);
+}
+
+function zoom_crop(zoom, { anchor_x = 0, anchor_y = 0, is_settling = false } = {}) {
+  const new_zoom = clamp_number(zoom, 1, CROP_MAX_ZOOM);
+  const zoom_ratio = new_zoom / crop_state.zoom;
+  crop_state.zoom = new_zoom;
+  move_crop(
+    anchor_x - (anchor_x - crop_state.pan_x) * zoom_ratio,
+    anchor_y - (anchor_y - crop_state.pan_y) * zoom_ratio,
+    { is_settling }
+  );
+}
+
+function rotate_crop() {
+  crop_state.angle += 90;
+  move_crop(-crop_state.pan_y, crop_state.pan_x, { is_settling: true });
+}
+
+if (avatar_wrapper && avatar_input && crop_overlay) {
+  const is_crop_open = () => !crop_overlay.classList.contains('hidden');
+  const is_editing_photo = () => crop_modal.dataset.mode === 'editing';
+
+  const show_crop_hint = (translation_key, is_error = false) => {
+    set_translated_text(crop_hint, translation_key);
+    crop_hint.classList.toggle('is-error', is_error);
+  };
+
+  const show_crop_mode = (mode) => {
+    crop_modal.dataset.mode = mode;
+    crop_container.tabIndex = mode === 'editing' ? 0 : -1;
+    show_crop_hint(mode === 'editing' ? 'crop.adjust_hint' : 'crop.choose_hint');
+  };
+
+  const show_crop_error = () => show_crop_hint('crop.unreadable', true);
+
+  const open_crop = () => {
+    const user = get_saved_user();
+    const username = user.username || '';
+    crop_current.textContent = user.avatar ? '' : username.charAt(0).toUpperCase();
+    crop_current.style.backgroundImage = user.avatar ? `url(${user.avatar})` : 'none';
+    crop_remove_btn.classList.toggle('hidden', !user.avatar);
+    crop_preview_name.textContent = username;
+    show_crop_mode('current');
+    app_container.inert = true;
+    crop_overlay.classList.remove('hidden');
+    crop_choose_btn.focus();
+  };
+
+  const choose_photo = () => avatar_input.click();
+
+  const load_photo = (file) => {
+    if (!file || crop_modal.inert) return;
+    if (!file.type.startsWith('image/')) {
+      show_crop_error();
+      return;
+    }
 
     const reader = new FileReader();
-    reader.onload = (readerEvent) => {
-      cropImage.onload = () => {
-        // Reset state
-        cropState = { scale: 1, panX: 0, panY: 0, isDragging: false, startX: 0, startY: 0 };
-        
-        // Min scale ensures image completely covers the 240x240 mask
-        const minScale = Math.max(240 / cropImage.naturalWidth, 240 / cropImage.naturalHeight);
-        cropState.scale = minScale;
-        
-        cropZoomSlider.min = minScale;
-        cropZoomSlider.max = minScale * 3;
-        cropZoomSlider.step = "0.01";
-        cropZoomSlider.value = minScale;
-
-        updateCropTransform();
-        cropOverlay.classList.remove('hidden');
+    reader.onerror = show_crop_error;
+    reader.onload = (reader_event) => {
+      crop_image.onerror = () => {
+        show_crop_mode('current');
+        show_crop_error();
+        crop_choose_btn.focus();
       };
-      cropImage.src = readerEvent.target.result;
+      crop_image.onload = () => {
+        // Reset state
+        crop_drag = null;
+        crop_state = { zoom: 1, min_scale: 1, angle: 0, pan_x: 0, pan_y: 0 };
+
+        // Min scale ensures image completely covers the 240x240 mask
+        crop_state.min_scale = CROP_FRAME_SIZE / Math.min(crop_image.naturalWidth, crop_image.naturalHeight);
+
+        render_crop();
+        show_crop_mode('editing');
+        crop_container.focus();
+      };
+      crop_image.src = reader_event.target.result;
+      crop_preview_image.src = reader_event.target.result;
     };
     reader.readAsDataURL(file);
-    avatarInput.value = ''; // Reset input
+  };
+
+  const accept_dropped_photo = (drop_area, on_drop) => {
+    const has_files = (e) => e.dataTransfer.types.includes('Files');
+    drop_area.addEventListener('dragover', (e) => {
+      if (!has_files(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      drop_area.classList.add('is-drop-target');
+    });
+    drop_area.addEventListener('dragleave', (e) => {
+      if (!drop_area.contains(e.relatedTarget)) drop_area.classList.remove('is-drop-target');
+    });
+    drop_area.addEventListener('drop', (e) => {
+      if (!has_files(e)) return;
+      e.preventDefault();
+      drop_area.classList.remove('is-drop-target');
+      on_drop(e.dataTransfer.files[0]);
+    });
+  };
+
+  avatar_wrapper.addEventListener('click', open_crop);
+  crop_current.addEventListener('click', choose_photo);
+  crop_choose_btn.addEventListener('click', choose_photo);
+  crop_choose_another_btn.addEventListener('click', choose_photo);
+
+  avatar_input.addEventListener('change', () => {
+    load_photo(avatar_input.files[0]);
+    avatar_input.value = ''; // Reset input
+  });
+
+  accept_dropped_photo(crop_overlay, load_photo);
+  accept_dropped_photo(avatar_wrapper, (file) => {
+    open_crop();
+    load_photo(file);
+  });
+
+  document.addEventListener('paste', (e) => {
+    if (!is_crop_open() || !e.clipboardData.files.length) return;
+    e.preventDefault();
+    load_photo(e.clipboardData.files[0]);
   });
 
   // Dragging logic
-  cropContainer.addEventListener('mousedown', (e) => {
+  crop_container.addEventListener('dragstart', (e) => {
     e.preventDefault(); // prevent native image dragging
-    cropState.isDragging = true;
-    cropState.startX = e.clientX - cropState.panX;
-    cropState.startY = e.clientY - cropState.panY;
   });
 
-  window.addEventListener('mousemove', (e) => {
-    if (!cropState.isDragging) return;
-    cropState.panX = e.clientX - cropState.startX;
-    cropState.panY = e.clientY - cropState.startY;
-    updateCropTransform();
+  crop_container.addEventListener('pointerdown', (e) => {
+    if (!is_editing_photo() || e.button !== 0) return;
+    crop_container.setPointerCapture(e.pointerId);
+    crop_drag = { start_x: e.clientX - crop_state.pan_x, start_y: e.clientY - crop_state.pan_y };
+    crop_modal.classList.add('is-dragging');
+    show_crop_hint('crop.adjust_hint');
   });
 
-  window.addEventListener('mouseup', () => {
-    cropState.isDragging = false;
+  crop_container.addEventListener('pointermove', (e) => {
+    if (!crop_drag) return;
+    crop_state.pan_x = e.clientX - crop_drag.start_x;
+    crop_state.pan_y = e.clientY - crop_drag.start_y;
+    render_crop();
+  });
+
+  const end_crop_drag = () => {
+    crop_modal.classList.remove('is-dragging');
+    if (!crop_drag) return;
+    crop_drag = null;
+    move_crop(crop_state.pan_x, crop_state.pan_y, { is_settling: true });
+  };
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(event_name => {
+    crop_container.addEventListener(event_name, end_crop_drag);
+  });
+
+  const get_crop_anchor = (e) => {
+    const area = crop_container.getBoundingClientRect();
+    return {
+      anchor_x: e.clientX - area.left - area.width / 2,
+      anchor_y: e.clientY - area.top - area.height / 2
+    };
+  };
+
+  crop_container.addEventListener('wheel', (e) => {
+    if (!is_editing_photo()) return;
+    e.preventDefault();
+    if (crop_drag) return;
+    const wheel_speed = e.ctrlKey ? 0.01 : 0.0015;
+    zoom_crop(crop_state.zoom * Math.exp(-e.deltaY * wheel_speed), get_crop_anchor(e));
+  }, { passive: false });
+
+  crop_container.addEventListener('dblclick', (e) => {
+    if (!is_editing_photo()) return;
+    const new_zoom = crop_state.zoom > 1 ? 1 : 2;
+    zoom_crop(new_zoom, { ...get_crop_anchor(e), is_settling: true });
+  });
+
+  crop_container.addEventListener('keydown', (e) => {
+    if (e.target !== crop_container || !is_editing_photo() || crop_drag) return;
+    const direction = CROP_ARROW_DIRECTIONS[e.key];
+    if (direction) {
+      const distance = e.shiftKey ? CROP_MOVE_STEP * 4 : CROP_MOVE_STEP;
+      move_crop(crop_state.pan_x + direction[0] * distance, crop_state.pan_y + direction[1] * distance);
+    } else if (e.key === '+' || e.key === '=') {
+      zoom_crop(crop_state.zoom * CROP_ZOOM_STEP, { is_settling: true });
+    } else if (e.key === '-') {
+      zoom_crop(crop_state.zoom / CROP_ZOOM_STEP, { is_settling: true });
+    } else if (e.key === 'Enter') {
+      crop_save_btn.click();
+    } else {
+      return;
+    }
+    e.preventDefault();
   });
 
   // Zoom slider
-  cropZoomSlider.addEventListener('input', (e) => {
-    cropState.scale = parseFloat(e.target.value);
-    updateCropTransform();
+  crop_zoom_slider.addEventListener('input', () => {
+    zoom_crop(CROP_MAX_ZOOM ** (crop_zoom_slider.value / 100));
   });
+  crop_zoom_out_btn.addEventListener('click', () => zoom_crop(crop_state.zoom / CROP_ZOOM_STEP, { is_settling: true }));
+  crop_zoom_in_btn.addEventListener('click', () => zoom_crop(crop_state.zoom * CROP_ZOOM_STEP, { is_settling: true }));
+  crop_rotate_btn.addEventListener('click', rotate_crop);
 
   // Close/Cancel
-  const closeCrop = () => cropOverlay.classList.add('hidden');
-  cropCloseBtn.addEventListener('click', closeCrop);
-  cropCancelBtn.addEventListener('click', closeCrop);
+  const close_crop = () => {
+    if (!is_crop_open()) return;
+    crop_overlay.classList.add('hidden');
+    app_container.inert = false;
+    avatar_wrapper.focus({ focusVisible: false });
+  };
+  const cancel_crop = () => {
+    if (!crop_modal.inert) close_crop();
+  };
+  crop_close_btn.addEventListener('click', cancel_crop);
+  crop_overlay.addEventListener('click', (e) => {
+    if (e.target === crop_overlay && !is_editing_photo()) cancel_crop();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') cancel_crop();
+  });
+  window.addEventListener('session_ended', close_crop);
+
+  const send_avatar = async (avatar, failure_key) => {
+    crop_modal.inert = true;
+    try {
+      await window.api.updateAvatar(avatar);
+      return true;
+    } catch (err) {
+      console.error(err);
+      notify(get_error_text(err, failure_key), 'error');
+      return false;
+    } finally {
+      crop_modal.inert = false;
+    }
+  };
+
+  const land_photo_in_sidebar = (photo) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      updateSidebarProfile();
+      return;
+    }
+    const start = crop_mask.getBoundingClientRect();
+    const end = sidebar_avatar.getBoundingClientRect();
+    const flying_photo = document.createElement('div');
+    flying_photo.className = 'crop-flying-photo';
+    flying_photo.style.backgroundImage = `url(${photo})`;
+    flying_photo.style.left = `${start.left}px`;
+    flying_photo.style.top = `${start.top}px`;
+    document.body.appendChild(flying_photo);
+
+    const landing = flying_photo.animate([
+      { transform: 'none' },
+      { transform: `translate(${end.left - start.left}px, ${end.top - start.top}px) scale(${end.width / start.width})` }
+    ], { duration: 420, easing: 'cubic-bezier(0.5, 0, 0.15, 1)', fill: 'forwards' });
+    landing.onfinish = () => {
+      updateSidebarProfile();
+      flying_photo.remove();
+    };
+  };
+
+  crop_remove_btn.addEventListener('click', async () => {
+    const user = get_saved_user();
+    if (!await send_avatar('', 'crop.remove_failed')) {
+      crop_remove_btn.focus();
+      return;
+    }
+    close_crop();
+    updateSidebarProfile();
+    notify(window.i18n.t('crop.removed'), 'warning', 5000, {
+      text: window.i18n.t('notify.undo'),
+      onClick: async () => {
+        if (get_saved_user().id !== user.id) return;
+        if (await send_avatar(user.avatar, 'crop.failed')) updateSidebarProfile();
+      }
+    });
+  });
 
   // Save
-  cropSaveBtn.addEventListener('click', async () => {
+  crop_save_btn.addEventListener('click', async () => {
     const canvas = document.createElement('canvas');
-    canvas.width = 300;
-    canvas.height = 300;
+    canvas.width = CROP_EXPORT_SIZE;
+    canvas.height = CROP_EXPORT_SIZE;
     const ctx = canvas.getContext('2d');
-
-    const maskSize = 240;
-    const scale = cropState.scale;
-    const imgW = cropImage.naturalWidth * scale;
-    const imgH = cropImage.naturalHeight * scale;
-
-    const cx = cropContainer.clientWidth / 2;
-    const cy = cropContainer.clientHeight / 2;
-
-    const imgLeft = cx - (imgW / 2) + cropState.panX;
-    const imgTop = cy - (imgH / 2) + cropState.panY;
-
-    const extractX = cx - (maskSize / 2);
-    const extractY = cy - (maskSize / 2);
-
-    const sourceX = (extractX - imgLeft) / scale;
-    const sourceY = (extractY - imgTop) / scale;
-    const sourceSize = maskSize / scale;
+    const export_ratio = CROP_EXPORT_SIZE / CROP_FRAME_SIZE;
+    const scale = crop_state.min_scale * crop_state.zoom;
 
     // Fill background black just in case
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, 300, 300);
-    ctx.drawImage(cropImage, sourceX, sourceY, sourceSize, sourceSize, 0, 0, 300, 300);
+    ctx.fillRect(0, 0, CROP_EXPORT_SIZE, CROP_EXPORT_SIZE);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(CROP_EXPORT_SIZE / 2, CROP_EXPORT_SIZE / 2);
+    ctx.scale(export_ratio, export_ratio);
+    ctx.translate(crop_state.pan_x, crop_state.pan_y);
+    ctx.rotate(crop_state.angle * Math.PI / 180);
+    ctx.scale(scale, scale);
+    ctx.drawImage(crop_image, -crop_image.naturalWidth / 2, -crop_image.naturalHeight / 2);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    const photo = canvas.toDataURL('image/jpeg', 0.9);
 
-    try {
-      cropSaveBtn.disabled = true;
-      cropSaveBtn.textContent = window.i18n.t('crop.saving');
-      await window.api.updateAvatar(dataUrl);
-      updateSidebarProfile();
-      updateHomeGreeting();
-      closeCrop();
-    } catch (err) {
-      console.error(err);
-      notify(get_error_text(err, 'crop.failed'), 'error');
-    } finally {
-      cropSaveBtn.disabled = false;
-      cropSaveBtn.textContent = window.i18n.t('modal.save');
+    set_translated_text(crop_save_btn, 'crop.saving');
+    const is_saved = await send_avatar(photo, 'crop.failed');
+    set_translated_text(crop_save_btn, 'modal.save');
+    if (!is_saved) {
+      crop_save_btn.focus();
+      return;
     }
+    land_photo_in_sidebar(photo);
+    close_crop();
   });
 }
 

@@ -64,6 +64,10 @@ class I18nManager {
     root.querySelectorAll('[data-i18n-title]').forEach(el => {
       el.setAttribute('title', this.t(el.getAttribute('data-i18n-title')));
     });
+
+    root.querySelectorAll('[data-i18n-label]').forEach(el => {
+      el.setAttribute('aria-label', this.t(el.getAttribute('data-i18n-label')));
+    });
   }
 }
 
