@@ -4784,50 +4784,42 @@ const aboutOverlay = document.getElementById('about-overlay');
 const aboutCloseBtn = document.getElementById('about-close-btn');
 
 if (aboutBtn && aboutOverlay && aboutCloseBtn) {
-  const fetchAboutInfo = async () => {
+  const read_about_file = async () => {
     try {
       const response = await fetch('src/assets/about.txt');
       if (!response.ok) throw new Error('Failed to load about.txt');
-      const text = await response.text();
-      
-      const lines = text.split('\n');
-      const data = {};
-      lines.forEach(line => {
-        const parts = line.split('=');
-        if (parts.length >= 2) {
-          data[parts[0].trim()] = parts.slice(1).join('=').trim();
-        }
-      });
-      
-      let appVersion = data.app_version || 'Unknown';
-      if (window.electronAPI && window.electronAPI.getVersion) {
-        try {
-          appVersion = await window.electronAPI.getVersion();
-        } catch (e) {
-          console.warn('Failed to fetch version from main process:', e);
-        }
-      }
-
-      document.getElementById('about-app-name').textContent = data.app_version_name || 'Unknown App';
-      document.getElementById('about-app-version').textContent = window.i18n.t('about.version', { version: appVersion });
-      document.getElementById('about-app-desc').textContent = data.app_description || '';
+      const lines = (await response.text()).split('\n').filter(line => line.includes('='));
+      return Object.fromEntries(lines.map(line => {
+        const separator_index = line.indexOf('=');
+        return [line.slice(0, separator_index).trim(), line.slice(separator_index + 1).trim()];
+      }));
     } catch (err) {
       console.error('Error fetching about info:', err);
-      let appVersion = '1.0.0';
-      if (window.electronAPI && window.electronAPI.getVersion) {
-        appVersion = await window.electronAPI.getVersion().catch(() => '1.0.0');
-      }
-      document.getElementById('about-app-name').textContent = 'CanbanApp';
-      document.getElementById('about-app-version').textContent = window.i18n.t('about.version', { version: appVersion });
-      document.getElementById('about-app-desc').textContent = window.i18n.t('about.description');
+      return {};
     }
+  };
+
+  const get_app_version = async () => {
+    try {
+      return await window.electronAPI.getVersion();
+    } catch (err) {
+      console.warn('Failed to fetch version from main process:', err);
+      return null;
+    }
+  };
+
+  const render_about_details = async () => {
+    const [about_file, app_version] = await Promise.all([read_about_file(), get_app_version()]);
+    document.getElementById('about-app-version').textContent = app_version || about_file.app_version || '-';
+    document.getElementById('about-app-name').textContent = about_file.app_version_name || '-';
+    document.getElementById('about-app-developer').textContent = about_file.app_developer || '-';
   };
 
   aboutBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     profilePopup.classList.add('hidden');
     aboutOverlay.classList.remove('hidden');
-    fetchAboutInfo();
+    render_about_details();
   });
 
   aboutCloseBtn.addEventListener('click', () => {

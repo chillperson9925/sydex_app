@@ -333,22 +333,52 @@
       </header>
 
       <div id="home-view" class="home-view">
-        <div class="home-header">
-          <h1 id="home-greeting-title" class="home-title">Welcome to Sydex</h1>
-          <p class="home-subtitle" data-i18n="home.subtitle">Here is what's new in your workspace and the latest updates.</p>
-        </div>
+        <h1 id="home-greeting-title" class="home-title">Welcome to Sydex</h1>
+
+        <article class="release-notes">
+          <span class="news-date" data-i18n="home.release.date">December 22, 2026</span>
+          <h2 class="release-title" data-i18n="home.release.title">The December update</h2>
+          <ul class="release-list">
+            <li>
+              <h3 class="release-item-title" data-i18n="home.release.theme">Light theme</h3>
+              <p class="release-item-desc" data-i18n="home.release.themeDesc">Choose dark, light or your computer's theme in Settings.</p>
+            </li>
+            <li>
+              <h3 class="release-item-title" data-i18n="home.release.sync">Shared boards stay in sync</h3>
+              <p class="release-item-desc" data-i18n="home.release.syncDesc">Everyone sees the same board, and changes made at the same time no longer overwrite each other.</p>
+            </li>
+            <li>
+              <h3 class="release-item-title" data-i18n="home.release.reset">Password reset by email</h3>
+              <p class="release-item-desc" data-i18n="home.release.resetDesc">If you forget your password, get a code by email and choose a new one.</p>
+            </li>
+            <li>
+              <h3 class="release-item-title" data-i18n="home.release.session">You stay signed in</h3>
+              <p class="release-item-desc" data-i18n="home.release.sessionDesc">Sydex no longer signs you out on its own. Changing your password signs out your other devices.</p>
+            </li>
+            <li>
+              <h3 class="release-item-title" data-i18n="home.release.layout">Tidier Settings and Home</h3>
+              <p class="release-item-desc" data-i18n="home.release.layoutDesc">Settings are sorted into groups, and update photos show in full.</p>
+            </li>
+            <li>
+              <h3 class="release-item-title" data-i18n="home.release.language">More complete Turkish</h3>
+              <p class="release-item-desc" data-i18n="home.release.languageDesc">Notifications, dialogs and error messages now appear in Turkish too.</p>
+            </li>
+          </ul>
+        </article>
 
         <div class="news-section">
-          <h2 class="news-section-title" data-i18n="home.latestUpdates">Latest Updates</h2>
+          <h2 class="news-section-title" data-i18n="home.earlierUpdates">Earlier updates</h2>
           <div class="news-grid">
             <!-- News Item 1 -->
             <div class="news-card">
               <div class="news-image-wrapper">
-                <img src="src/assets/news/1.jpg" alt="News 1">
-                <span class="news-badge" data-i18n="home.updateBadge">Update</span>
+                <img src="src/assets/news/1.jpg" alt="">
               </div>
               <div class="news-content">
-                <span class="news-date" data-i18n="home.news1.date">May 6, 2026</span>
+                <div class="news-meta">
+                  <span class="news-date" data-i18n="home.news1.date">May 6, 2026</span>
+                  <span class="news-badge" data-i18n="home.updateBadge">Update</span>
+                </div>
                 <h3 class="news-title" data-i18n="home.news1.title">Sydex 2.0: The Next Generation of Workflow</h3>
                 <p class="news-desc" data-i18n="home.news1.desc">We're thrilled to announce the launch of our brand new Kanban board system.
                   Featuring a completely redesigned user interface, faster rendering times with GPU acceleration, and a
@@ -360,11 +390,13 @@
             <!-- News Item 2 -->
             <div class="news-card">
               <div class="news-image-wrapper">
-                <img src="src/assets/news/2.jpg" alt="News 2">
-                <span class="news-badge new" data-i18n="home.newFeatureBadge">New Feature</span>
+                <img src="src/assets/news/2.jpg" alt="">
               </div>
               <div class="news-content">
-                <span class="news-date" data-i18n="home.news2.date">April 28, 2026</span>
+                <div class="news-meta">
+                  <span class="news-date" data-i18n="home.news2.date">April 28, 2026</span>
+                  <span class="news-badge new" data-i18n="home.newFeatureBadge">New Feature</span>
+                </div>
                 <h3 class="news-title" data-i18n="home.news2.title">Introducing Cloud Synchronization</h3>
                 <p class="news-desc" data-i18n="home.news2.desc">Never lose your boards again. With our new seamless cloud syncing technology, all
                   your categories and tasks are automatically backed up and kept in sync across all your devices in real-time
@@ -387,175 +419,190 @@
         <div class="settings-container">
 
           <!-- Account Security Section -->
-          <div class="settings-section">
-            <h3 class="settings-section-title" data-i18n="settings.accountSecurity">Account Security</h3>
-            <p id="settings-reset-status" class="settings-section-desc" role="status"></p>
-
-            <button id="settings-reset-send" class="secondary-btn reset-action-btn"></button>
-
-            <div id="settings-reset-confirm" class="settings-form hidden">
-              <div class="input-group">
-                <input type="text" id="settings-reset-code" class="auth-input floating-input reset-code-input" placeholder=" "
-                  autocomplete="one-time-code" spellcheck="false">
-                <label class="floating-label" for="settings-reset-code" data-i18n="reset.code">Code from the email</label>
+          <section class="settings-section">
+            <h2 class="settings-section-title" data-i18n="settings.account">Account</h2>
+            <div class="settings-panel">
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.password">Password</span>
+                  <span id="settings-reset-status" class="settings-item-desc" role="status"></span>
+                </div>
+                <button id="settings-reset-send" class="secondary-btn reset-action-btn"></button>
               </div>
 
-              <div class="input-group">
-                <input type="password" id="settings-new-password" class="auth-input floating-input" placeholder=" ">
-                <label class="floating-label" data-i18n="settings.newPassword">New Password</label>
-                <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility" data-i18n-title="tooltip.togglePassword">
-                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path
-                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24">
-                    </path>
-                    <line x1="1" y1="1" x2="23" y2="23"></line>
-                  </svg>
-                </button>
-                <span id="settings-password-error" class="live-error-msg hidden" data-i18n="settings.passwordError">Min 8 chars, 1 uppercase, 1 lowercase,
-                  1 special char.</span>
-              </div>
+              <div id="settings-reset-confirm" class="settings-form hidden">
+                <div class="input-group">
+                  <input type="text" id="settings-reset-code" class="auth-input floating-input reset-code-input" placeholder=" "
+                    autocomplete="one-time-code" spellcheck="false">
+                  <label class="floating-label" for="settings-reset-code" data-i18n="reset.code">Code from the email</label>
+                </div>
 
-              <button id="btn-change-password" class="secondary-btn reset-action-btn"></button>
-              <button id="settings-reset-resend" type="button" class="text-btn"></button>
+                <div class="input-group">
+                  <input type="password" id="settings-new-password" class="auth-input floating-input" placeholder=" ">
+                  <label class="floating-label" data-i18n="settings.newPassword">New Password</label>
+                  <button type="button" class="password-toggle-btn" tabindex="-1" title="Toggle password visibility" data-i18n-title="tooltip.togglePassword">
+                    <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path
+                        d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24">
+                      </path>
+                      <line x1="1" y1="1" x2="23" y2="23"></line>
+                    </svg>
+                  </button>
+                  <span id="settings-password-error" class="live-error-msg hidden" data-i18n="settings.passwordError">Min 8 chars, 1 uppercase, 1 lowercase,
+                    1 special char.</span>
+                </div>
+
+                <div class="settings-form-actions">
+                  <button id="btn-change-password" class="secondary-btn reset-action-btn"></button>
+                  <button id="settings-reset-resend" type="button" class="text-btn"></button>
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
 
           <!-- Preferences Section -->
-          <div class="settings-section">
-            <h3 class="settings-section-title" data-i18n="settings.preferences">Preferences</h3>
-            <p class="settings-section-desc" data-i18n="settings.preferencesDesc">Customize your application experience.</p>
+          <section class="settings-section">
+            <h2 class="settings-section-title" data-i18n="settings.appearance">Appearance</h2>
+            <div class="settings-panel">
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.theme">Theme</span>
+                </div>
+                <div class="custom-dropdown" id="theme-dropdown">
+                  <div class="dropdown-selected" id="theme-selected">
+                    <span data-i18n="settings.theme.dark">Dark Mode</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </div>
+                  <div class="dropdown-options" id="theme-options">
+                    <div class="dropdown-option" data-value="system" data-i18n="settings.theme.system">System Default</div>
+                    <div class="dropdown-option active" data-value="dark" data-i18n="settings.theme.dark">Dark Mode</div>
+                    <div class="dropdown-option" data-value="light" data-i18n="settings.theme.light">Light Mode</div>
+                  </div>
+                </div>
+              </div>
 
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.theme">Theme</span>
-                <span class="settings-item-desc" data-i18n="settings.themeDesc">Choose your preferred appearance</span>
-              </div>
-              <div class="custom-dropdown" id="theme-dropdown">
-                <div class="dropdown-selected" id="theme-selected">
-                  <span data-i18n="settings.theme.dark">Dark Mode</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.language">Language</span>
                 </div>
-                <div class="dropdown-options" id="theme-options">
-                  <div class="dropdown-option" data-value="system" data-i18n="settings.theme.system">System Default</div>
-                  <div class="dropdown-option active" data-value="dark" data-i18n="settings.theme.dark">Dark Mode</div>
-                  <div class="dropdown-option" data-value="light" data-i18n="settings.theme.light">Light Mode</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.language">Language</span>
-                <span class="settings-item-desc" data-i18n="settings.languageDesc">Choose your preferred language</span>
-              </div>
-              <div class="custom-dropdown" id="lang-dropdown">
-                <div class="dropdown-selected" id="lang-selected">
-                  <span>English</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                </div>
-                <div class="dropdown-options" id="lang-options">
-                  <div class="dropdown-option active" data-value="en">English</div>
-                  <div class="dropdown-option" data-value="tr">Türkçe</div>
+                <div class="custom-dropdown" id="lang-dropdown">
+                  <div class="dropdown-selected" id="lang-selected">
+                    <span>English</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </div>
+                  <div class="dropdown-options" id="lang-options">
+                    <div class="dropdown-option active" data-value="en">English</div>
+                    <div class="dropdown-option" data-value="tr">Türkçe</div>
+                  </div>
                 </div>
               </div>
             </div>
+          </section>
 
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.hardwareAccel">Hardware Acceleration</span>
-                <span class="settings-item-desc" data-i18n="settings.hardwareAccelDesc">Use GPU for rendering instead of CPU.</span>
-              </div>
-              <label class="settings-toggle">
-                <input type="checkbox" id="settings-hardware-accel" checked>
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.runOnStartup">Run on Startup</span>
-                <span class="settings-item-desc" data-i18n="settings.runOnStartupDesc">Launch Sydex automatically when your computer starts.</span>
-              </div>
-              <label class="settings-toggle">
-                <input type="checkbox" id="settings-run-on-startup">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.startupLocation">Startup Location</span>
-                <span class="settings-item-desc" data-i18n="settings.startupLocationDesc">Choose where the app opens on launch</span>
-              </div>
-              <div class="custom-dropdown" id="startup-dropdown">
-                <div class="dropdown-selected" id="startup-selected">
-                  <span data-i18n="nav.home">Home</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
+          <section class="settings-section">
+            <h2 class="settings-section-title" data-i18n="settings.behavior">App behavior</h2>
+            <div class="settings-panel">
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.runOnStartup">Run on Startup</span>
+                  <span class="settings-item-desc" data-i18n="settings.runOnStartupDesc">Launch Sydex automatically when your computer starts.</span>
                 </div>
-                <div class="dropdown-options" id="startup-options">
-                  <div class="dropdown-option active" data-value="home" data-i18n="settings.location.home">Home</div>
-                  <div class="dropdown-option" data-value="last" data-i18n="settings.location.last">Last Location</div>
+                <label class="settings-toggle">
+                  <input type="checkbox" id="settings-run-on-startup">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.startupLocation">Startup Location</span>
+                  <span class="settings-item-desc" data-i18n="settings.startupLocationDesc">Choose where the app opens on launch</span>
+                </div>
+                <div class="custom-dropdown" id="startup-dropdown">
+                  <div class="dropdown-selected" id="startup-selected">
+                    <span data-i18n="nav.home">Home</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </div>
+                  <div class="dropdown-options" id="startup-options">
+                    <div class="dropdown-option active" data-value="home" data-i18n="settings.location.home">Home</div>
+                    <div class="dropdown-option" data-value="last" data-i18n="settings.location.last">Last Location</div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.closeBehavior">Close Button Behavior</span>
-                <span class="settings-item-desc" data-i18n="settings.closeBehaviorDesc">Choose what happens when you close the application</span>
-              </div>
-              <div class="custom-dropdown" id="close-dropdown">
-                <div class="dropdown-selected" id="close-selected">
-                  <span data-i18n="settings.closeBehavior.exit">Exit Application</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.closeBehavior">Close Button Behavior</span>
+                  <span class="settings-item-desc" data-i18n="settings.closeBehaviorDesc">Choose what happens when you close the application</span>
                 </div>
-                <div class="dropdown-options" id="close-options">
-                  <div class="dropdown-option" data-value="tray" data-i18n="settings.closeBehavior.tray">Minimize to System Tray</div>
-                  <div class="dropdown-option active" data-value="exit" data-i18n="settings.closeBehavior.exit">Exit Application</div>
+                <div class="custom-dropdown" id="close-dropdown">
+                  <div class="dropdown-selected" id="close-selected">
+                    <span data-i18n="settings.closeBehavior.exit">Exit Application</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </div>
+                  <div class="dropdown-options" id="close-options">
+                    <div class="dropdown-option" data-value="tray" data-i18n="settings.closeBehavior.tray">Minimize to System Tray</div>
+                    <div class="dropdown-option active" data-value="exit" data-i18n="settings.closeBehavior.exit">Exit Application</div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.commercialEmails">Commercial Emails</span>
-                <span class="settings-item-desc" data-i18n="settings.commercialEmailsDesc">Receive product updates, tips, and promotional offers via email.</span>
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.hardwareAccel">Hardware Acceleration</span>
+                  <span class="settings-item-desc" data-i18n="settings.hardwareAccelDesc">Use GPU for rendering instead of CPU.</span>
+                </div>
+                <label class="settings-toggle">
+                  <input type="checkbox" id="settings-hardware-accel" checked>
+                  <span class="toggle-slider"></span>
+                </label>
               </div>
-              <label class="settings-toggle">
-                <input type="checkbox" id="settings-perm-emails">
-                <span class="toggle-slider"></span>
-              </label>
             </div>
+          </section>
 
-            <div class="settings-item">
-              <div class="settings-item-info">
-                <span class="settings-item-title" data-i18n="settings.anonymousTelemetry">Anonymous Telemetry</span>
-                <span class="settings-item-desc" data-i18n="settings.anonymousTelemetryDesc">Help us improve by sharing anonymous usage data.</span>
+          <section class="settings-section">
+            <h2 class="settings-section-title" data-i18n="settings.privacy">Email and privacy</h2>
+            <div class="settings-panel">
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.commercialEmails">Commercial Emails</span>
+                  <span class="settings-item-desc" data-i18n="settings.commercialEmailsDesc">Receive product updates, tips, and promotional offers via email.</span>
+                </div>
+                <label class="settings-toggle">
+                  <input type="checkbox" id="settings-perm-emails">
+                  <span class="toggle-slider"></span>
+                </label>
               </div>
-              <label class="settings-toggle">
-                <input type="checkbox" id="settings-perm-telemetry">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
 
-          </div>
+              <div class="settings-item">
+                <div class="settings-item-info">
+                  <span class="settings-item-title" data-i18n="settings.anonymousTelemetry">Anonymous Telemetry</span>
+                  <span class="settings-item-desc" data-i18n="settings.anonymousTelemetryDesc">Help us improve by sharing anonymous usage data.</span>
+                </div>
+                <label class="settings-toggle">
+                  <input type="checkbox" id="settings-perm-telemetry">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+          </section>
 
         </div>
       </div>
@@ -590,46 +637,25 @@
   <!-- Invite Modal -->
   <!-- About Modal -->
   <div id="about-overlay" class="modal-overlay hidden">
-    <div class="modal"
-      style="max-width: 320px; padding: 25px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 15px; position: relative;">
-      <button class="icon-btn tooltip-btn" id="about-close-btn" data-i18n-tooltip="modal.close" data-tooltip="Close"
-        style="position: absolute; top: 15px; right: 15px;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
-      <div
-        style="--primary-color: #ffffff; width: 72px; height: 72px; background: #16161e; border-radius: 16px; border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 2px 10px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.6); margin-top: 5px; position: relative;">
-        <!-- Glowing aura behind the icon -->
-        <div
-          style="position: absolute; width: 40px; height: 40px; background: var(--primary-color); filter: blur(15px); opacity: 0.35; border-radius: 50%;">
-        </div>
-
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="url(#aboutIconGradient)" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round" style="z-index: 1;">
-          <defs>
-            <linearGradient id="aboutIconGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="100%" stop-color="var(--primary-color)" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
-          </path>
-          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-          <line x1="12" y1="22.08" x2="12" y2="12"></line>
-          <circle cx="12" cy="12" r="3" stroke-width="1.5"></circle>
-        </svg>
+    <div class="modal about-modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <div class="modal-header">
+        <h2 id="about-title" class="about-title">Sydex</h2>
+        <button class="icon-btn" id="about-close-btn" type="button" title="Close" data-i18n-title="modal.close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 4px; align-items: center;">
-        <h2 id="about-app-name" style="margin: 0; font-size: 20px; font-weight: 700; color: var(--text-main);">
-          Loading...</h2>
-        <span id="about-app-version"
-          style="font-size: 12px; color: var(--primary-color); font-weight: 600; letter-spacing: 0.5px;">Version
-          ...</span>
-      </div>
-      <p id="about-app-desc" style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin: 0;"></p>
+      <p class="about-description" data-i18n="about.description">Task management tool</p>
+      <dl class="about-details">
+        <dt data-i18n="about.version">Version</dt>
+        <dd id="about-app-version"></dd>
+        <dt data-i18n="about.release">Release name</dt>
+        <dd id="about-app-name"></dd>
+        <dt data-i18n="about.developer">Developer</dt>
+        <dd id="about-app-developer"></dd>
+      </dl>
       <div class="about-links">
         <button type="button" class="text-btn" data-legal="terms" data-i18n="legal.terms.title">Terms of Service</button>
         <button type="button" class="text-btn" data-legal="privacy" data-i18n="legal.privacy.title">Privacy Policy</button>

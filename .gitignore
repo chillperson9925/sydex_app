@@ -3,6 +3,7 @@ dist/
 backend/
 *.rar
 SORUNLAR.md
+YAPILACAKLAR.md
 *.env
 package-lock.json
 .DS_Store
