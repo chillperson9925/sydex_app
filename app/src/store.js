@@ -153,6 +153,14 @@ class Store {
     return this._enqueue(() => this._save_changes());
   }
 
+  is_loaded() {
+    return this._is_loaded;
+  }
+
+  wait_for_sync() {
+    return this._sync_queue;
+  }
+
   _build_payload() {
     const changed_boards = this.data.boards.filter(board => this._is_board_changed(board));
     const is_active_board_changed = this.data.activeBoardId !== this._synced_active_board_id;
@@ -388,12 +396,26 @@ class Store {
     this.save();
   }
 
-  addTask(colId, text, priority = 'none', assignedTo = 'none') {
+  set_done_column(column_id, is_done) {
+    const board = this.getActiveBoard();
+    const column = board && board.columns.find(candidate => candidate.id === column_id);
+    if (!column) return;
+    if (is_done) {
+      column.is_done = true;
+    } else {
+      delete column.is_done;
+    }
+    this.save();
+  }
+
+  addTask(colId, text, priority = 'none', assignedTo = 'none', due_date = null) {
     const board = this.getActiveBoard();
     if (board) {
       const col = board.columns.find(c => c.id === colId);
       if (col) {
         const newTask = { id: 't' + Date.now().toString(), text, priority, assignedTo };
+        if (due_date) newTask.due_date = due_date;
+        if (col.is_done) newTask.completed_at = Date.now();
         col.tasks.unshift(newTask);
         this.save();
         return newTask;
@@ -401,7 +423,7 @@ class Store {
     }
   }
 
-  editTask(colId, taskId, newText, newPriority, newAssignedTo) {
+  editTask(colId, taskId, newText, newPriority, newAssignedTo, new_due_date) {
     const board = this.getActiveBoard();
     if (board) {
       const col = board.columns.find(c => c.id === colId);
@@ -414,6 +436,11 @@ class Store {
           }
           if (newAssignedTo !== undefined) {
             task.assignedTo = newAssignedTo;
+          }
+          if (new_due_date) {
+            task.due_date = new_due_date;
+          } else if (new_due_date === null) {
+            delete task.due_date;
           }
           this.save();
           return task;
@@ -457,6 +484,11 @@ class Store {
     if (taskIndex === -1) return;
 
     const [task] = sourceCol.tasks.splice(taskIndex, 1);
+    if (targetCol.is_done && !sourceCol.is_done) {
+      task.completed_at = Date.now();
+    } else if (!targetCol.is_done) {
+      delete task.completed_at;
+    }
     
     if (targetIndex !== undefined && targetIndex !== -1) {
        targetCol.tasks.splice(targetIndex, 0, task);

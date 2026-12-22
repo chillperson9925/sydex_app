@@ -1,11 +1,13 @@
 const BASE_URL = 'https://sydex.ardentdev.shop/api';
 const WS_URL = 'https://sydex.ardentdev.shop';
+const CONNECTION_TIMEOUT_MS = 8000;
 
 class ApiService {
   constructor() {
     this.token = localStorage.getItem('sydex_token');
     this.socket = null;
     this._onBoardUpdatedCallback = null;
+    this._on_comments_changed = null;
     this._socket_token = null;
     this._replaced_token = null;
     this._password_change = Promise.resolve();
@@ -28,6 +30,11 @@ class ApiService {
       if (this._onBoardUpdatedCallback) {
         this._onBoardUpdatedCallback({});
       }
+      if (this._on_comments_changed) this._on_comments_changed({});
+    });
+
+    this.socket.on('comments-changed', (data) => {
+      if (this._on_comments_changed) this._on_comments_changed(data);
     });
 
     this.socket.on('board-updated', (data) => {
@@ -46,8 +53,9 @@ class ApiService {
       }
     });
 
-    this.socket.on('disconnect', () => {
+    this.socket.on('disconnect', (reason) => {
       console.log('WebSocket disconnected');
+      if (reason !== 'io client disconnect') window.dispatchEvent(new Event('socket_lost'));
     });
   }
 
@@ -65,6 +73,24 @@ class ApiService {
 
   onBoardUpdated(callback) {
     this._onBoardUpdatedCallback = callback;
+  }
+
+  on_comments_changed(callback) {
+    this._on_comments_changed = callback;
+  }
+
+  refresh_boards() {
+    if (this.token && this._onBoardUpdatedCallback) this._onBoardUpdatedCallback({});
+  }
+
+  async is_server_reachable() {
+    if (!navigator.onLine) return false;
+    try {
+      const res = await fetch(`${WS_URL}/`, { cache: 'no-store', signal: AbortSignal.timeout(CONNECTION_TIMEOUT_MS) });
+      return res.status < 500;
+    } catch (err) {
+      return false;
+    }
   }
 
   setToken(token, user) {
@@ -340,6 +366,33 @@ class ApiService {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to unban user');
     return data;
+  }
+
+  async _request_comments(path, options = {}) {
+    const res = await this._fetch(`${BASE_URL}/comments/${path}`, { ...options, headers: this.getHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Server error');
+    return data;
+  }
+
+  get_comment_counts(board_id) {
+    return this._request_comments(board_id);
+  }
+
+  get_comments(board_id, task_id) {
+    return this._request_comments(`${board_id}/${task_id}`);
+  }
+
+  get_comment_photo(board_id, task_id, comment_id, photo_index) {
+    return this._request_comments(`${board_id}/${task_id}/${comment_id}/photos/${photo_index}`);
+  }
+
+  add_comment(board_id, task_id, comment) {
+    return this._request_comments(`${board_id}/${task_id}`, { method: 'POST', body: JSON.stringify(comment) });
+  }
+
+  delete_comment(board_id, task_id, comment_id) {
+    return this._request_comments(`${board_id}/${task_id}/${comment_id}`, { method: 'DELETE' });
   }
 }
 

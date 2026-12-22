@@ -55,6 +55,7 @@ let draggedColumn = null; // Reference to currently dragged column
 let activeBoardCollaborators = [];
 let currentPriorityFilter = 'all';
 let currentAssigneeFilter = 'all';
+let current_due_filter = 'all';
 
 const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -104,6 +105,7 @@ function capture_board_view() {
     query: boardSearchInput.value,
     priority_filter: currentPriorityFilter,
     assignee_filter: currentAssigneeFilter,
+    due_filter: current_due_filter,
     is_filter_open: !document.getElementById('board-filter-popup').classList.contains('hidden'),
     scroll_left: boardView.scrollLeft,
     scroll_top: boardView.scrollTop
@@ -114,6 +116,7 @@ function restore_board_view(view) {
   boardSearchInput.value = view.query;
   currentPriorityFilter = view.priority_filter;
   currentAssigneeFilter = view.assignee_filter;
+  current_due_filter = view.due_filter;
   renderSearchFilters();
   document.getElementById('board-filter-popup').classList.toggle('hidden', !view.is_filter_open);
   applyBoardSearchAndFilter();
@@ -314,6 +317,21 @@ function renderSearchFilters() {
   priorityItem.appendChild(priorityDropdown);
   popup.appendChild(priorityItem);
 
+  const due_item = document.createElement('div');
+  due_item.className = 'filter-popup-item';
+  due_item.style.cssText = priorityItem.style.cssText;
+  const due_label = document.createElement('span');
+  due_label.textContent = window.i18n.t('due.label');
+  due_label.style.cssText = priorityLabel.style.cssText;
+  const due_dropdown = createSearchFilterDropdown(window.due_dates.get_filter_options(), current_due_filter, (filter) => {
+    current_due_filter = filter;
+    applyBoardSearchAndFilter();
+  });
+  due_dropdown.style.width = '100%';
+  due_dropdown.style.marginLeft = '0';
+  due_item.append(due_label, due_dropdown);
+  popup.appendChild(due_item);
+
   const board = store.getActiveBoard();
   if (board && (board.hasCollaborators || board.isShared)) {
     const assigneeItem = document.createElement('div');
@@ -352,7 +370,7 @@ function renderSearchFilters() {
 
   const filterBtn = document.getElementById('board-filter-btn');
   if (filterBtn) {
-    const isActive = (currentPriorityFilter !== 'all') || (currentAssigneeFilter !== 'all');
+    const isActive = (currentPriorityFilter !== 'all') || (currentAssigneeFilter !== 'all') || (current_due_filter !== 'all');
     filterBtn.style.color = isActive ? 'var(--primary-color)' : 'var(--text-muted)';
     filterBtn.style.background = isActive ? 'rgba(var(--overlay-rgb), 0.1)' : '';
     filterBtn.style.borderColor = isActive ? 'rgba(var(--overlay-rgb), 0.2)' : 'transparent';
@@ -373,10 +391,12 @@ function applyBoardSearchAndFilter() {
     
     const board = store.getActiveBoard();
     let task = null;
+    let is_done = false;
     if (board) {
       const col = board.columns.find(c => c.id === columnId);
       if (col) {
         task = col.tasks.find(t => t.id === taskId);
+        is_done = Boolean(col.is_done);
       }
     }
     
@@ -388,7 +408,9 @@ function applyBoardSearchAndFilter() {
     const taskAssignee = task.assignedTo || 'none';
     const assigneeMatches = (currentAssigneeFilter === 'all') || (taskAssignee === currentAssigneeFilter);
 
-    if (textMatches && priorityMatches && assigneeMatches) {
+    const due_matches = window.due_dates.matches_filter(task, is_done, current_due_filter);
+
+    if (textMatches && priorityMatches && assigneeMatches && due_matches) {
       taskEl.style.display = '';
     } else {
       taskEl.style.display = 'none';
@@ -840,8 +862,26 @@ if (avatar_wrapper && avatar_input && crop_overlay) {
   });
 }
 
+function open_reminded_board(board_id) {
+  if (window.electronAPI && window.electronAPI.show_window) window.electronAPI.show_window();
+  if (!store.get_board(board_id)) return;
+  store.setActiveBoard(board_id);
+  renderBoards();
+  renderActiveBoard(true);
+}
+
+function check_due_reminders() {
+  if (!window.api.token || !store.is_loaded()) return;
+  window.due_dates.remind_once_a_day({
+    boards: store.getBoards(),
+    user: get_saved_user(),
+    on_open: open_reminded_board
+  });
+}
+
 async function init() {
   updateSidebarProfile();
+  await window.connection_monitor.wait_until_online();
   await store.load();
 
   if (!window.api.token) {
@@ -899,7 +939,18 @@ async function init() {
         }
       }
     });
+    window.api.on_comments_changed(window.task_panel.handle_remote_change);
   }
+
+  check_due_reminders();
+  window.due_dates.watch_day({
+    on_tick: check_due_reminders,
+    on_day_change: () => {
+      if (!window.api.token) return;
+      window._pendingSync = true;
+      flush_pending_sync();
+    }
+  });
 
   // Loading Screen Logic
   const loadingScreen = document.getElementById('loading-screen');
@@ -1339,6 +1390,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
   if (statsBtn) statsBtn.classList.remove('settings-active');
 
   if (!board) {
+    window.task_panel.sync_with_board();
     // Show Home View when no board is selected
     if (homeView) homeView.classList.remove('hidden');
     if (homeNavBtn) homeNavBtn.classList.add('active');
@@ -1382,6 +1434,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
   if (boardSearchContainer) boardSearchContainer.classList.remove('hidden');
   currentPriorityFilter = 'all';
   currentAssigneeFilter = 'all';
+  current_due_filter = 'all';
   if (boardSearchInput) {
     boardSearchInput.value = '';
   }
@@ -1431,6 +1484,7 @@ function renderActiveBoard(animate = false, oldPositions = null) {
       columnsContainer.appendChild(colEl);
     });
   }
+  window.task_panel.sync_with_board();
 
   // FLIP: animate to new positions
   if (oldPositions) {
@@ -1747,9 +1801,25 @@ function createColumnElement(column) {
     }
   };
 
+  const done_btn = document.createElement('button');
+  done_btn.className = 'icon-btn tooltip-btn tooltip-top column-done-btn';
+  done_btn.classList.toggle('is-active', Boolean(column.is_done));
+  done_btn.dataset.tooltip = window.i18n.t(column.is_done ? 'tooltip.unmarkDone' : 'tooltip.markDone');
+  done_btn.setAttribute('aria-label', window.i18n.t('tooltip.markDone'));
+  done_btn.setAttribute('aria-pressed', String(Boolean(column.is_done)));
+  done_btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
+  done_btn.onclick = () => {
+    const will_be_done = !column.is_done;
+    store.set_done_column(column.id, will_be_done);
+    renderActiveBoard();
+    flush_pending_sync();
+    notify(window.i18n.t(will_be_done ? 'notify.doneColumnSet' : 'notify.doneColumnCleared', { name: column.name }), 'success', 3500);
+  };
+
   const actionsDiv = document.createElement('div');
   actionsDiv.style.display = 'flex';
   actionsDiv.style.gap = '4px';
+  actionsDiv.appendChild(done_btn);
   actionsDiv.appendChild(renameBtn);
   actionsDiv.appendChild(clearBtn);
   actionsDiv.appendChild(deleteBtn);
@@ -1773,7 +1843,7 @@ function createColumnElement(column) {
     taskList.appendChild(emptyState);
   } else {
     column.tasks.forEach(task => {
-      const taskEl = createTaskElement(task, column.id);
+      const taskEl = createTaskElement(task, column.id, Boolean(column.is_done));
       taskList.appendChild(taskEl);
     });
   }
@@ -1790,28 +1860,20 @@ function createColumnElement(column) {
   return div;
 }
 
-function createTaskElement(task, columnId) {
-  const div = document.createElement('div');
-  div.className = 'task-card';
+function create_task_badges(task, is_done) {
+  const badges = [];
 
   const priority = task.priority || 'none';
-
-  const textSpan = document.createElement('span');
-  textSpan.className = 'task-text';
-  textSpan.textContent = task.text;
-  textSpan.style.cssText = 'display:block; line-height:1.4;';
-  div.appendChild(textSpan);
-
-  const badgesRow = document.createElement('div');
-  badgesRow.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; align-items: center;';
-
   if (priority !== 'none') {
     const badge = document.createElement('div');
     badge.className = `task-priority-badge priority-${priority}`;
     badge.textContent = window.i18n ? window.i18n.t(`priority.${priority}`) : priority;
     badge.style.marginTop = '0';
-    badgesRow.appendChild(badge);
+    badges.push(badge);
   }
+
+  const due_badge = window.due_dates.create_badge(task, is_done);
+  if (due_badge) badges.push(due_badge);
 
   const assignee = task.assignedTo || 'none';
   if (assignee !== 'none') {
@@ -1825,17 +1887,42 @@ function createTaskElement(task, columnId) {
       </svg>
       <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:80px;">${escape_html(assignee)}</span>
     `;
-    badgesRow.appendChild(badge);
+    badges.push(badge);
   }
 
-  if (badgesRow.children.length > 0) {
-    badgesRow.style.marginTop = '6px';
-    div.appendChild(badgesRow);
+  return badges;
+}
+
+function createTaskElement(task, columnId, is_done = false) {
+  const div = document.createElement('div');
+  div.className = 'task-card';
+
+  const textSpan = document.createElement('span');
+  textSpan.className = 'task-text';
+  textSpan.textContent = task.text;
+  textSpan.style.cssText = 'display:block; line-height:1.4;';
+  div.appendChild(textSpan);
+
+  const badges = create_task_badges(task, is_done);
+  if (badges.length > 0) {
+    const badges_row = document.createElement('div');
+    badges_row.className = 'task-badges';
+    badges_row.append(...badges);
+    div.appendChild(badges_row);
   }
 
   div.draggable = true;
   div.dataset.id = task.id;
   div.dataset.columnId = columnId;
+  div.tabIndex = 0;
+  div.onclick = () => {
+    if (!div.classList.contains('editing')) window.task_panel.open(task.id);
+  };
+  div.onkeydown = (e) => {
+    if (e.target !== div || e.key !== 'Enter' || div.classList.contains('editing')) return;
+    e.preventDefault();
+    window.task_panel.open(task.id);
+  };
 
   // Edit button
   const editBtn = document.createElement('button');
@@ -2288,8 +2375,11 @@ function startEditTask(div, task, columnId) {
   priorityRow.appendChild(priorityLabel);
   priorityRow.appendChild(select);
 
+  const due_field = window.due_dates.create_field(window.due_dates.get_due_date(task), () => textarea.focus());
+
   div.appendChild(topRow);
   div.appendChild(priorityRow);
+  div.appendChild(due_field);
 
   let assigneeSelect = null;
   const board = store.getActiveBoard();
@@ -2318,8 +2408,10 @@ function startEditTask(div, task, columnId) {
     const newText = textarea.value.trim();
     const newPriority = select.value;
     const newAssignee = assigneeSelect ? assigneeSelect.value : (task.assignedTo || 'none');
-    if (newText && (newText !== currentText || newPriority !== task.priority || newAssignee !== task.assignedTo)) {
-      store.editTask(columnId, task.id, newText, newPriority, newAssignee);
+    const new_due_date = due_field.value;
+    const is_due_date_changed = new_due_date !== window.due_dates.get_due_date(task);
+    if (newText && (newText !== currentText || newPriority !== task.priority || newAssignee !== task.assignedTo || is_due_date_changed)) {
+      store.editTask(columnId, task.id, newText, newPriority, newAssignee, new_due_date);
     }
     renderActiveBoard();
     flush_pending_sync();
@@ -2471,10 +2563,12 @@ if (addColumnBtn) addColumnBtn.onclick = () => createInlineColumn();
 
 // --- STATS VIEW LOGIC ---
 
-const CHART_COLORS = [
-  '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981',
-  '#06b6d4', '#f43f5e', '#84cc16', '#6366f1', '#14b8a6'
-];
+const CHART_COLOR_COUNT = 8;
+const DONUT_SEGMENT_GAP = 2;
+
+function get_chart_color(index) {
+  return index < CHART_COLOR_COUNT ? `var(--chart-${index + 1})` : 'var(--chart-other)';
+}
 
 function buildStatsView(board) {
   const totalTasks = board.columns.reduce((sum, col) => sum + col.tasks.length, 0);
@@ -2483,7 +2577,7 @@ function buildStatsView(board) {
   const segments = board.columns.map((col, i) => ({
     name: col.name,
     count: col.tasks.length,
-    color: CHART_COLORS[i % CHART_COLORS.length],
+    color: get_chart_color(i),
     percent: totalTasks > 0 ? (col.tasks.length / totalTasks) * 100 : 0
   }));
 
@@ -2492,22 +2586,24 @@ function buildStatsView(board) {
   const strokeWidth = 24;
   const circumference = 2 * Math.PI * radius;
   let currentOffset = 0;
+  const segment_gap = segments.filter(seg => seg.count > 0).length > 1 ? DONUT_SEGMENT_GAP : 0;
 
   let segmentsSVG = '';
   if (totalTasks === 0) {
     segmentsSVG = `<circle cx="100" cy="100" r="${radius}" fill="none" stroke="rgba(var(--overlay-rgb), 0.06)" stroke-width="${strokeWidth}" />`;
   } else {
     segments.forEach((seg, i) => {
+      if (seg.count === 0) return;
       const dashLen = (seg.percent / 100) * circumference;
-      const dashGap = circumference - dashLen;
+      const visible_length = Math.max(dashLen - segment_gap, 1);
+      const dashGap = circumference - visible_length;
       segmentsSVG += `<circle
         cx="100" cy="100" r="${radius}"
         fill="none"
         stroke="${seg.color}"
         stroke-width="${strokeWidth}"
-        stroke-dasharray="${dashLen} ${dashGap}"
+        stroke-dasharray="${visible_length} ${dashGap}"
         stroke-dashoffset="${-currentOffset}"
-        stroke-linecap="round"
         class="donut-segment-visual"
         data-index="${i}"
         style="animation: donutGrow 0.6s cubic-bezier(0.16, 1, 0.3, 1) ${i * 0.08}s both; pointer-events: none;"
@@ -2526,7 +2622,7 @@ function buildStatsView(board) {
   `).join('');
 
   const statsView = document.createElement('div');
-  statsView.className = 'board-stats-view';
+  statsView.className = 'stats-categories';
   statsView.innerHTML = `
     <div class="stats-chart-wrapper">
       <svg viewBox="0 0 200 200" class="donut-chart">
@@ -2543,7 +2639,6 @@ function buildStatsView(board) {
       </div>
     </div>
     <div class="stats-legend">
-      <h3 class="stats-legend-title">${window.i18n.t('stats.categories')}</h3>
       ${legendHTML || `<p class="stats-legend-empty">${window.i18n.t('stats.noCategories')}</p>`}
     </div>
   `;
@@ -2664,7 +2759,7 @@ if (statsBtn) {
       const existingStats = boardView.querySelector('.board-stats-view');
       if (existingStats) existingStats.remove();
 
-      boardView.appendChild(buildStatsView(board));
+      boardView.appendChild(window.board_stats.create_view(board, buildStatsView(board), window.task_panel.open));
     }
   };
 }
@@ -3631,8 +3726,11 @@ function createInlineTask(columnId, taskList) {
   priorityRow.appendChild(priorityLabel);
   priorityRow.appendChild(select);
 
+  const due_field = window.due_dates.create_field(null, () => input.focus());
+
   div.appendChild(topRow);
   div.appendChild(priorityRow);
+  div.appendChild(due_field);
 
   let assigneeSelect = null;
   const board = store.getActiveBoard();
@@ -3665,13 +3763,14 @@ function createInlineTask(columnId, taskList) {
     const text = input.value.trim();
     const priority = select.value;
     const assignee = assigneeSelect ? assigneeSelect.value : 'none';
+    const due_date = due_field.value;
     if (text) {
       div.style.transition = 'all 0.2s ease';
       div.style.opacity = '0';
       div.style.transform = 'scale(0.95)';
       setTimeout(() => {
         div.remove();
-        store.addTask(columnId, text, priority, assignee);
+        store.addTask(columnId, text, priority, assignee, due_date);
         renderActiveBoard();
         flush_pending_sync();
       }, 180);
@@ -4470,6 +4569,15 @@ if (logoutBtn) {
     notify(window.i18n.t('notify.loggedOut'), 'info');
   };
 }
+
+window.addEventListener('connection_restored', () => window.api.refresh_boards());
+
+const due_reminders_toggle = document.getElementById('settings-due-reminders');
+due_reminders_toggle.checked = window.due_dates.are_reminders_enabled();
+due_reminders_toggle.addEventListener('change', () => {
+  window.due_dates.set_reminders_enabled(due_reminders_toggle.checked);
+  notify(window.i18n.t(due_reminders_toggle.checked ? 'notify.remindersEnabled' : 'notify.remindersDisabled'), 'success');
+});
 
 window.addEventListener('session_ended', () => {
   store.reset();

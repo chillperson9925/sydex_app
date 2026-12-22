@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (data) => ipcRenderer.invoke('save-settings', data),
   relaunchApp: () => ipcRenderer.send('relaunch-app'),
+  show_window: () => ipcRenderer.send('show-window'),
   getVersion: () => ipcRenderer.invoke('get-version'),
   
   // Updater APIs

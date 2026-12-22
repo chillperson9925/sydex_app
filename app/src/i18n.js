@@ -37,6 +37,7 @@ class I18nManager {
   }
 
   updateDOM(root = document) {
+    document.documentElement.lang = this.currentLanguage;
     const elements = root.querySelectorAll('[data-i18n]');
     elements.forEach(el => {
       const key = el.getAttribute('data-i18n');

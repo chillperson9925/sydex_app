@@ -74,6 +74,7 @@ if (!hwAccelEnabled) {
 }
 
 app.setName('Sydex');
+if (process.platform === 'win32') app.setAppUserModelId('com.sydex.app');
 
 function updateTrayMenu() {
   if (!tray) return;
@@ -238,6 +239,13 @@ ipcMain.handle('save-settings', async (event, data) => {
 ipcMain.on('relaunch-app', () => {
   app.relaunch();
   app.exit(0);
+});
+
+ipcMain.on('show-window', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
 });
 
 ipcMain.handle('get-version', () => {
