@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const fsSync = require('fs');
@@ -31,22 +31,6 @@ let isQuitting = false;
 let closeBehavior = 'exit'; // Default close behavior is exit application
 let language = 'en'; // Default language
 
-const THEME_NAMES = ['system', 'dark', 'light'];
-const DARK_WINDOW_BACKGROUND = '#191919';
-const LIGHT_WINDOW_BACKGROUND = '#f0f0f4';
-let theme = 'dark';
-
-function get_window_background() {
-  return nativeTheme.shouldUseDarkColors ? DARK_WINDOW_BACKGROUND : LIGHT_WINDOW_BACKGROUND;
-}
-
-function apply_theme(new_theme) {
-  if (!THEME_NAMES.includes(new_theme)) return;
-  theme = new_theme;
-  nativeTheme.themeSource = theme;
-  if (mainWindow) mainWindow.setBackgroundColor(get_window_background());
-}
-
 // Handle Hardware Acceleration BEFORE app is ready
 let hwAccelEnabled = true;
 try {
@@ -61,9 +45,6 @@ try {
     if (settings.language) {
       language = settings.language;
     }
-    if (THEME_NAMES.includes(settings.theme)) {
-      theme = settings.theme;
-    }
   }
 } catch (e) {
   console.error('Failed to read settings before ready:', e);
@@ -74,7 +55,6 @@ if (!hwAccelEnabled) {
 }
 
 app.setName('Sydex');
-if (process.platform === 'win32') app.setAppUserModelId('com.sydex.app');
 
 function updateTrayMenu() {
   if (!tray) return;
@@ -122,7 +102,6 @@ function createTray() {
 }
 
 const createWindow = () => {
-  nativeTheme.themeSource = theme;
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -137,7 +116,7 @@ const createWindow = () => {
     },
     // titleBarStyle: 'hidden', // We can make it look modern
     autoHideMenuBar: true,
-    backgroundColor: get_window_background()
+    backgroundColor: '#191919'
   });
 
   mainWindow.loadFile('app/index.html');
@@ -226,9 +205,7 @@ ipcMain.handle('save-settings', async (event, data) => {
       language = data.language;
       updateTrayMenu();
     }
-    if (data.theme !== undefined) apply_theme(data.theme);
-    const saved_settings = await fs.readFile(settingsFilePath, 'utf8').then(JSON.parse).catch(() => ({}));
-    await fs.writeFile(settingsFilePath, JSON.stringify({ ...saved_settings, ...data }, null, 2), 'utf8');
+    await fs.writeFile(settingsFilePath, JSON.stringify(data, null, 2), 'utf8');
     return { success: true };
   } catch (error) {
     console.error('Failed to save settings:', error);
@@ -239,13 +216,6 @@ ipcMain.handle('save-settings', async (event, data) => {
 ipcMain.on('relaunch-app', () => {
   app.relaunch();
   app.exit(0);
-});
-
-ipcMain.on('show-window', () => {
-  if (!mainWindow) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
 });
 
 ipcMain.handle('get-version', () => {
@@ -304,27 +274,37 @@ ipcMain.handle('check-for-updates', () => {
   });
 });
 
-let is_downloading_update = false;
-
-function report_download_error(err) {
-  if (!is_downloading_update) return;
-  is_downloading_update = false;
-  const error_msg = clean_updater_error(err);
-  console.error('Failed to download update:', error_msg);
-  const [main_window] = BrowserWindow.getAllWindows();
-  if (main_window) main_window.webContents.send('update-error', error_msg);
-}
-
 ipcMain.on('download-update', () => {
-  is_downloading_update = true;
   try {
-    autoUpdater.downloadUpdate().catch(report_download_error);
+    const download_promise = autoUpdater.downloadUpdate();
+    if (download_promise && typeof download_promise.catch === 'function') {
+      download_promise.catch((err) => {
+        const error_msg = clean_updater_error(err);
+        console.error('Failed to download update:', error_msg);
+        const windows = BrowserWindow.getAllWindows();
+        if (windows.length > 0) {
+          windows[0].webContents.send('update-error', error_msg);
+        }
+      });
+    }
   } catch (err) {
-    report_download_error(err);
+    const error_msg = clean_updater_error(err);
+    console.error('Download update threw error:', error_msg);
+    const windows = BrowserWindow.getAllWindows();
+    if (windows.length > 0) {
+      windows[0].webContents.send('update-error', error_msg);
+    }
   }
 });
 
-autoUpdater.on('error', report_download_error);
+autoUpdater.on('error', (err) => {
+  const error_msg = clean_updater_error(err);
+  console.error('autoUpdater error event:', error_msg);
+  const windows = BrowserWindow.getAllWindows();
+  if (windows.length > 0) {
+    windows[0].webContents.send('update-error', error_msg);
+  }
+});
 
 autoUpdater.on('download-progress', (progressObj) => {
   const windows = BrowserWindow.getAllWindows();
