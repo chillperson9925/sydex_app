@@ -15,16 +15,11 @@
     "directories": {
       "output": "dist"
     },
-    "files": [
-      "main.js",
-      "preload.js",
-      "app/**/*"
-    ],
     "publish": [
       {
         "provider": "github",
         "owner": "chillperson9925",
-        "repo": "sydex_app",
+        "repo": "Sydex",
         "releaseType": "release"
       }
     ],
@@ -55,7 +50,6 @@
     "electron-updater": "^6.8.3"
   },
   "overrides": {
-    "@noble/hashes": "1.8.0",
-    "semver@^7.0.0": "^7.8.6"
+    "@noble/hashes": "1.8.0"
   }
 }
